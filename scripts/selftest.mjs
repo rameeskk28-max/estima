@@ -379,5 +379,67 @@ import { existsSync } from 'node:fs';
   writeFileSync(`${out}/ga-drawing.pdf`, bytes);
 }
 
+// Drawing Study – extraction on the OCR fixtures of the bundled sample drawings (scripts/study-samples.mjs --fixtures)
+import { extractStudy, parseTitle, parseConfig } from '../src/lib/study/extract.js';
+import { validateStudy, collectIssues, VERIFY } from '../src/lib/study/schema.js';
+import { buildSheet, sheetToSvg, sheetToPdf } from '../src/lib/study/sheet.js';
+import { placeLabels } from '../src/lib/study/schematic.js';
+import { TYPES } from '../src/lib/gaDrawings.js';
+{
+  const t = parseTitle('TITLE: BOOSTER PUMPSET(1DUTY+1STAND BY)\n3KW, 3PH,380/415V,50Hz,2"X1.5" SS MANIFOLDS WITH 200LPV');
+  assert(t.application === 'BOOSTER' && t.config === '1D+1S' && t.kw === 3 && t.phase === 3 && t.suction === 2 && t.discharge === 1.5 && t.material === 'SS' && t.vesselL === 200, 'Study: title parsed');
+  assert(parseConfig('1DUTY+1ASSIST+1STANDBY').config === '1D+1A+1S' && parseConfig('1DUTY+1STANDBY/ASSIST').config === '1D+1S/A', 'Study: configuration words → code');
+  let wrong = 0;
+  let flagged = 0;
+  mkdirSync(`${out}/study`, { recursive: true });
+  for (const set of DRAWING_SETS) {
+    const fx = JSON.parse(readFileSync(new URL(`./fixtures/study/${set.id}.json`, import.meta.url)));
+    const doc = extractStudy(fx.pages, { name: set.file, kind: 'pdf' });
+    const ps = doc.pumpset;
+    const fam = TYPES[set.type].family;
+    const expect = { config: set.config, kw: set.kw, suction: set.suction, discharge: set.discharge, phase: set.phase, ...(fam === 'booster' ? { vesselL: set.pv } : {}) };
+    for (const [k, want] of Object.entries(expect)) {
+      if (ps[k].value == null) {
+        if (!ps[k].verify) wrong++;
+        else flagged++;
+      } else if (String(ps[k].value) !== String(want)) {
+        wrong++;
+        console.error(`   ${set.id}: ${k} read ${ps[k].value}, expected ${want}`);
+      }
+    }
+    const app = ps.application.value?.toLowerCase();
+    if (app !== fam && !(fam === 'drainage' && /sump|submersible/.test(app))) wrong++;
+    if (validateStudy(doc).length) wrong++;
+    if (set.id === 'bst-3-3p-200') {
+      assert(doc.meta.drawingNo.value === 'GL-FE-26-00080-S3' && ps.material.value === 'SS' && ps.voltage.value === '380/415V', 'Study: title block of bst-3-3p-200 (drawing no., material, voltage)');
+      assert(doc.source.studied.map((x) => x.kind).join(',') === 'ga,panel,wiring', 'Study: sheets classified GA / panel / wiring');
+      assert(doc.equipment.filter((e) => e.kind === 'pump').length === 2 && doc.equipment.some((e) => e.kind === 'vessel' && e.litres === 200), 'Study: 2 pumps + 200 L vessel');
+      assert(['BV', 'NR', 'PG', 'PS'].every((c) => doc.fittings.some((f) => f.code === c)) && !doc.fittings.some((f) => f.code === 'ST'), 'Study: fittings from the GA legend only (nothing invented)');
+      assert(doc.panel.items.length >= 9 && doc.panel.items.filter((i) => i.qty != null).length >= 8 && /500\s*x\s*400\s*x\s*200/i.test(doc.panel.enclosure.value || ''), `Study: panel legend ${doc.panel.items.length} rows with quantities, enclosure ${doc.panel.enclosure.value}`);
+      assert(doc.connections.length && doc.connections.filter((c) => c.line !== 'POWER').every((c) => c.verify), 'Study: assumed flow path flagged for verification');
+      assert(doc.issues.some((i) => i.path === 'dimensions' && i.msg.includes(VERIFY)), 'Study: missing dimensions flagged');
+      const sheet = buildSheet(doc, { today: '1.1.2026' });
+      const svg = sheetToSvg(sheet);
+      assert(svg.startsWith('<svg') && ['piping', 'equipment', 'fittings', 'tags', 'sheet'].every((l) => svg.includes(`data-layer="${l}"`)) && svg.includes('GL-FE-26-00080-S3'), 'Study: sheet SVG with layers and title block');
+      assert(!sheetToSvg(sheet, { hidden: ['tags'] }).includes('>P-1<'), 'Study: hidden layer left out');
+      const pdf = await PDFDocument.load(await sheetToPdf(sheet, { logo }));
+      assert(pdf.getPageCount() === 1 && Math.round(pdf.getPage(0).getWidth()) === 842 && Math.round(pdf.getPage(0).getHeight()) === 595, 'Study: A4 landscape PDF sheet');
+      writeFileSync(`${out}/study/${set.id}.svg`, svg);
+      writeFileSync(`${out}/study/${set.id}.pdf`, await sheetToPdf(sheet, { logo }));
+    }
+    if (set.id === 'bsti-15-3p-2x2-cu') assert(ps.kw.value == null && doc.issues.some((i) => i.path === 'pumpset.kw'), 'Study: motor rating not on the R1 sheet → flagged, not guessed');
+    if (set.id === 'smp-65-3p-1d1a') {
+      assert(!doc.fittings.length && doc.equipment.some((e) => e.kind === 'pit' && e.verify) && doc.notes.some((n) => /No general arrangement/.test(n)), 'Study: sump set without GA – no fittings invented, pit flagged');
+      writeFileSync(`${out}/study/${set.id}.svg`, sheetToSvg(buildSheet(doc, {})));
+    }
+  }
+  assert(!wrong, `Study: ${DRAWING_SETS.length} sample sets – no wrong values (${flagged} unread values flagged ${VERIFY})`);
+  const doc = extractStudy([], { name: 'empty' });
+  assert(collectIssues(doc).some((i) => i.path === 'pumpset.config') && buildSheet(doc, {}).prims.length > 50, 'Study: empty study still draws a sheet with verify flags');
+  const lab = placeLabels(Array.from({ length: 6 }, () => ({ s: 'LABEL', x: 100, y: 100 })), [], null).filter((p) => p.t === 'text');
+  const boxes = lab.map((p) => ({ x0: p.x, x1: p.x + 20, y0: p.y - 6, y1: p.y }));
+  assert(boxes.every((a, i) => boxes.every((b, j) => i === j || !(a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0))), 'Study: label placement avoids collisions');
+}
+
 if (failures) { console.error(`${failures} failure(s)`); process.exit(1); }
 console.log('All self-tests passed.');

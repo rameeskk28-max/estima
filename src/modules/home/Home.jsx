@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Calculator, TableProperties, BookOpen, Package, MessageSquareReply, Wrench, FileInput, Check, FileCheck2, Gauge, Route, Search, ClipboardList, DraftingCompass } from 'lucide-react';
+import { ArrowRight, Calculator, TableProperties, BookOpen, Package, MessageSquareReply, Wrench, FileInput, Check, FileCheck2, Gauge, Route, Search, ClipboardList, DraftingCompass, ScanSearch } from 'lucide-react';
 import { NAV } from '../../nav.js';
 import { useStore } from '../../store.jsx';
 import { CALCULATORS } from '../../lib/calcs/index.js';
@@ -63,6 +63,16 @@ export const FOLDERS = [
     tone: 'navy',
     desc: 'Standard Greenland drawing sets – general arrangement, panel layout and wiring – picked by application, panel and configuration, with your project title block, header sizes and dimensions.',
     items: [{ label: 'Booster / transfer / sump sets', route: 'drawings' }, { label: 'Project title block & sizes', route: 'drawings' }, { label: 'Download or add to submittal', route: 'drawings' }],
+  },
+  {
+    key: 'study',
+    route: 'study',
+    label: 'Drawing Study & Generator',
+    nav: 'Drawing Study',
+    icon: ScanSearch,
+    tone: 'brand',
+    desc: 'Study a pump-set drawing (PDF or image): title block, legend, sizes, panel legend and notes are read into editable data, unclear values flagged for verification, and a clean A4 schematic is generated.',
+    items: [{ label: 'OCR + verify flags', route: 'study' }, { label: 'Editable data & JSON', route: 'study' }, { label: 'SVG · PNG · PDF · print A4', route: 'study' }],
   },
   {
     key: 'submittal',

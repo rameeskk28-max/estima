@@ -244,6 +244,24 @@ select.field {
   }
 }
 
+/* ---------- A4 landscape drawing sheet (Drawing Study print) ---------- */
+@media print {
+  @page a4-landscape {
+    size: A4 landscape;
+    margin: 0;
+  }
+  .print-sheet-landscape {
+    page: a4-landscape;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .print-sheet-landscape svg {
+    display: block;
+    width: 297mm;
+    height: 209.5mm;
+  }
+}
+
 /* ---------- Pump scene animations ---------- */
 .anim-spin {
   animation: spin var(--spin, 1s) linear infinite;
