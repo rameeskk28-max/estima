@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Calculator, TableProperties, BookOpen, Package, MessageSquareReply, Wrench, FileInput, Check, FileCheck2, Gauge, Route, Search, ClipboardList } from 'lucide-react';
+import { ArrowRight, Calculator, TableProperties, BookOpen, Package, MessageSquareReply, Wrench, FileInput, Check, FileCheck2, Gauge, Route, Search, ClipboardList, DraftingCompass } from 'lucide-react';
 import { NAV } from '../../nav.js';
 import { useStore } from '../../store.jsx';
 import { CALCULATORS } from '../../lib/calcs/index.js';
@@ -53,6 +53,16 @@ export const FOLDERS = [
     tone: 'brand',
     desc: 'Transfer, booster (with / without VFD), circulation and sump literature with datasheet & drawing uploads.',
     items: [{ label: 'Transfer / Booster / Sump', route: 'literature' }, { label: 'Datasheet & drawing uploads', route: 'literature' }, { label: 'Same layout as calc sheets', route: 'literature' }],
+  },
+  {
+    key: 'drawings',
+    route: 'drawings',
+    label: 'GA & Wiring Drawings',
+    nav: 'Drawings',
+    icon: DraftingCompass,
+    tone: 'navy',
+    desc: 'Standard Greenland drawing sets – general arrangement, panel layout and wiring – picked by application, panel and configuration, with your project title block, header sizes and dimensions.',
+    items: [{ label: 'Booster / transfer / sump sets', route: 'drawings' }, { label: 'Project title block & sizes', route: 'drawings' }, { label: 'Download or add to submittal', route: 'drawings' }],
   },
   {
     key: 'submittal',

@@ -8,6 +8,7 @@ import { LiteratureTab } from './modules/literature/LiteratureTab.jsx';
 import { RepliesTab } from './modules/replies/RepliesTab.jsx';
 import { OrdersTab } from './modules/orders/OrdersTab.jsx';
 import { SelectorTab } from './modules/selector/SelectorTab.jsx';
+import { GaDrawingsTab } from './modules/gaDrawings/GaDrawingsTab.jsx';
 import { Home, FOLDERS, CALC_ITEMS, useReveal } from './modules/home/Home.jsx';
 import { TOOL_ITEMS, ToolPage, ToolsFolder } from './modules/tools/ToolsTab.jsx';
 import { QUOTE_ITEMS, QuoteGenerator, DocumentLibrary } from './modules/quote/QuoteTab.jsx';
@@ -36,7 +37,7 @@ function parseRoute() {
   if (folder === 'calc') return { folder: 'calc', item: CALC_PAGES[item] ? item : null };
   if (folder === 'tools') return { folder: 'tools', item: TOOL_ITEMS.some((t) => t.key === item) ? item : null };
   if (folder === 'quote') return { folder: 'quote', item: ['library', 'compliance'].includes(item) ? item : 'generate' };
-  if (['schedule', 'literature', 'submittal', 'replies', 'orders', 'selector'].includes(folder)) return { folder, item: null };
+  if (['schedule', 'literature', 'drawings', 'submittal', 'replies', 'orders', 'selector'].includes(folder)) return { folder, item: null };
   return { folder: 'home', item: null };
 }
 
@@ -154,7 +155,7 @@ function FolderPage({ route, go }) {
       ? CALC_PAGES[route.item]
       : route.folder === 'tools' || route.folder === 'quote'
         ? null
-        : { schedule: PumpScheduleTab, literature: LiteratureTab, submittal: SubmittalBuilder, replies: RepliesTab, orders: OrdersTab, selector: SelectorTab }[route.folder];
+        : { schedule: PumpScheduleTab, literature: LiteratureTab, submittal: SubmittalBuilder, replies: RepliesTab, orders: OrdersTab, selector: SelectorTab, drawings: GaDrawingsTab }[route.folder];
   return (
     <div className="pt-6">
       <div className="no-print mb-6 flex flex-wrap items-center justify-between gap-4">

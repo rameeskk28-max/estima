@@ -33,7 +33,7 @@ One page map in `src/nav.js` (`NAV` groups in workflow order: Design → Submitt
 ## Routing (hash based, `src/App.jsx`)
 `#/` home folders (`src/modules/home/Home.jsx` → `FOLDERS`) · `#/quote/generate|compliance|library`
 · `#/calc/<booster|transfer|sump|vessel|chw>` · `#/schedule` · `#/literature` · `#/submittal`
-· `#/replies` · `#/selector` · `#/tools/<key>`. The site is open – no login page (owner's choice).
+· `#/replies` · `#/selector` · `#/drawings` · `#/tools/<key>`. The site is open – no login page (owner's choice).
 
 ## Main files
 | Area | Files |
@@ -52,6 +52,7 @@ One page map in `src/nav.js` (`NAV` groups in workflow order: Design → Submitt
 | Calculation from drawing (DWG → network → critical route → calculator) | `src/lib/drawing/{flatten,network,ppr,building,draw,readDwg,readPdf}.js`, `src/modules/drawing/DrawingTab.jsx` (route `#/calc/drawing`) |
 | Order processing (details, quote, LPO, costing & markup, item codes, datasheets → compiled PDF) | `src/lib/orders.js`, `src/modules/orders/OrdersTab.jsx` (route `#/orders`, files `ord-<id>-<section>`; compiled via `compileSubmittal` with `entry.sheets` + `cover: { title, internal }`) |
 | Pump Selector (Franklin Electric general catalogues → ranked models → 3-page datasheet: technical data, performance curves, installation/dimensions) | `src/lib/selector/{vector,curves,catalogue,select,datasheetPdf,cache}.js`, `src/modules/selector/SelectorTab.jsx` (route `#/selector`). Catalogue PDFs in library slot `lib-catalogues` (cloud-synced); parsed JSON cached per file id in IndexedDB `pump-selector` (bump `READER_VERSION` in `cache.js` when the reader changes). Curves are digitised from the vector paths (pdfjs operator list); duty tables, motor tables, materials and dimension rows from the text. |
+| GA & wiring drawings (standard Greenland drawing sets re-titled for the project) | `src/lib/gaDrawings.js` (`DRAWING_SETS`, `pickSet`, `buildGaDrawing`), `src/modules/gaDrawings/GaDrawingsTab.jsx` (route `#/drawings`), set PDFs in `public/ga-drawings/<id>.pdf`. Drawing text is outlined vectors, so fields are white-boxed and re-written; positions are landscape pt from the top-left of the turned drawing (title block identical on all sheets; legend `sl/dl/pv` and existing `dims` measured per set). Add a set: put the PDF in `public/ga-drawings`, add an entry with page kinds + legend boxes. |
 | Engineering tools (metric + imperial, A4 sheets) | `src/lib/tools.js`, `src/lib/units.js`, `src/modules/tools/ToolsTab.jsx` |
 | Branding / credit | `src/brand.js` (logo, company details, "Designed & developed by Ramees" → LinkedIn) |
 
@@ -117,3 +118,6 @@ current; no item code on Spaix sheets) filling costing + item-code rows.
 → report typography overhaul (Times, larger type scale, 14 mm margins; cover/contents unchanged).
 → link preview (Open Graph tags + `public/og-image.jpg`) → second quotation format (Sales Quotation, GL-FE-…) in the quote reader.
 → Pump Selector (own top-menu group): reads FN end-suction and EM vertical multistage catalogues (models, application range, efficiency/NPSH/power curves, motor current, materials, dimensions + drawing crop); selects by flow/head (ranked: smallest motor, then closest head; operating point on the system curve) and builds the Spaix-layout datasheet (header copied exactly from the Franklin sample: Franklin Electric logo `src/assets/franklin-logo.png`, Helvetica, measured positions; Greenland details in the Supplier block). The selector is independent of the other tools (no project/library links).
+→ GA & Wiring Drawings (Submittal menu): 13 bundled 1D+1S sets (booster DOL/VFD, transfer, sump, submersible) picked by application/panel/configuration/kW/sizes;
+  title block (project, client, model, configuration, sizes, ref/job no, date, page i/n), legend suction/delivery/vessel sizes and an overall-dimensions table are overwritten; download or add to the submittal
+  (section "GENERAL ARRANGEMENT & WIRING DRAWINGS"). 2D+1S samples from the owner still to come – until then the closest 1D+1S set is used with a warning.

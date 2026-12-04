@@ -1,6 +1,6 @@
 // One map of every page, grouped in workflow order: Design → Submittal → Replies.
 // Used by the top menu, the mobile menu, the search (Ctrl+K) and the home page.
-import { Gauge, ArrowUpDown, Waves, TableProperties, BookOpen, Package, MessageSquareReply, FileInput, ClipboardCheck, Library, Calculator, FolderOpen, ClipboardList } from 'lucide-react';
+import { Gauge, ArrowUpDown, Waves, TableProperties, BookOpen, Package, MessageSquareReply, FileInput, ClipboardCheck, Library, Calculator, FolderOpen, ClipboardList, DraftingCompass } from 'lucide-react';
 import { CALC_ITEMS } from './modules/home/items.js';
 import { TOOL_ITEMS } from './modules/tools/ToolsTab.jsx';
 
@@ -30,7 +30,7 @@ export const NAV = [
     label: 'Submittal',
     icon: FolderOpen,
     desc: 'Everything that goes into the technical submittal',
-    folders: ['quote', 'schedule', 'literature', 'submittal'],
+    folders: ['quote', 'schedule', 'literature', 'drawings', 'submittal'],
     sections: [
       { title: 'Start from a quotation', items: [{ key: 'quote', label: 'Quote → Submittal', icon: FileInput, desc: 'Read a quotation PDF and generate the whole submittal', route: 'quote/generate', keys: 'quotation generate auto' }] },
       {
@@ -38,6 +38,7 @@ export const NAV = [
         items: [
           { key: 'schedule', label: 'Pump Schedule', icon: TableProperties, desc: 'SOM-format schedule – specified vs proposed duty', route: 'schedule', keys: 'som table excel' },
           { key: 'literature', label: 'Technical Literature', icon: BookOpen, desc: 'Transfer / booster / circulation / sump write-ups', route: 'literature', keys: 'datasheet drawing description' },
+          { key: 'drawings', label: 'GA & Wiring Drawings', icon: DraftingCompass, desc: 'Booster / transfer / sump drawing sets with your project title block', route: 'drawings', keys: 'ga general arrangement drawing wiring panel layout vfd dimensions title block' },
           { key: 'compliance', label: 'Compliance Statement', icon: ClipboardCheck, desc: 'Specification clauses → compliance statement', route: 'quote/compliance', keys: 'spec specification tcs clause' },
           { key: 'library', label: 'Document Library', icon: Library, desc: 'Company documents, datasheets & drawings saved once', route: 'quote/library', keys: 'cloud upload certificates trade licence' },
         ],

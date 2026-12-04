@@ -358,5 +358,23 @@ import { buildDatasheetPdf } from '../src/lib/selector/datasheetPdf.js';
   writeFileSync(`${out}/selector-datasheet.pdf`, ds);
 }
 
+// GA drawings – library pick, title lines and re-titled drawing set
+import { DRAWING_SETS, pickSet, titleLines, buildGaDrawing, defaultGaInputs } from '../src/lib/gaDrawings.js';
+import { existsSync } from 'node:fs';
+{
+  const inp = { ...defaultGaInputs(), app: 'booster', panel: 'vfd', config: '1D+1S', kw: '4', phase: '3', suction: '2', discharge: '2', pv: '60', pumpName: 'TEST 10-4', L: '1300', W: '900', H: '1500', projectName: 'Synthetic' };
+  const p = pickSet(inp);
+  assert(p.set.id === 'bstv-4-3p-60' && p.exact, `GA: exact VFD booster set picked (${p.set.id})`);
+  const p2 = pickSet({ ...inp, app: 'transfer', panel: 'vfd' });
+  assert(p2.set.app === 'transfer' && !p2.exact && p2.notes.length, `GA: transfer + VFD falls back to closest set with a warning (${p2.set.id}: ${p2.notes.join(', ')})`);
+  const t = titleLines({ ...inp, config: '2D+1S' });
+  assert(t[0] === 'BOOSTER PUMPSET(2DUTY+1STANDBY) WITH VFD' && t[2] === '2"X2" SS MANIFOLDS WITH 60 LTR P.V', `GA: title lines (${t.join(' | ')})`);
+  assert(DRAWING_SETS.every((s) => existsSync(new URL(`../public/${s.file}`, import.meta.url))), 'GA: every library set file is bundled');
+  const bytes = await buildGaDrawing(readFileSync(new URL(`../public/${p.set.file}`, import.meta.url)), p.set, inp);
+  const d = await PDFDocument.load(bytes);
+  assert(d.getPageCount() === p.set.pages.length, `GA: drawing set has ${d.getPageCount()} pages`);
+  writeFileSync(`${out}/ga-drawing.pdf`, bytes);
+}
+
 if (failures) { console.error(`${failures} failure(s)`); process.exit(1); }
 console.log('All self-tests passed.');
