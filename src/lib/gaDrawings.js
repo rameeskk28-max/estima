@@ -2,62 +2,110 @@
 // picked from the user's inputs and re-titled for the project.
 //
 // The drawings are CAD exports where all text is outlined vector paths, so nothing can be edited
-// in place: every field is covered with a white box and the new text printed on top. The sheets
-// are A4 portrait pages with the drawing turned 90° (landscape A4 content). All positions below
-// are in landscape points measured from the TOP-LEFT of the turned drawing: [x0, y0, x1, y1].
-import { PDFDocument, StandardFonts, rgb, pushGraphicsState, popGraphicsState, concatTransformationMatrix } from 'pdf-lib';
+// in place: every field is covered with a white box and the new text printed on top. The library
+// sheets are A4 portrait pages with the drawing turned 90°; the output puts each sheet on a true
+// A4 landscape page (drawing upright). All positions below are in landscape points measured from
+// the TOP-LEFT of the upright drawing: [x0, y0, x1, y1].
+import { PDFDocument, StandardFonts, rgb, degrees } from 'pdf-lib';
 import { clean } from './pdf/theme.js';
 
-export const APPS = {
-  booster: { label: 'Booster pump set', word: 'BOOSTER' },
-  transfer: { label: 'Transfer pump set', word: 'TRANSFER' },
-  sump: { label: 'Sump pump set', word: 'SUMP' },
-  submersible: { label: 'Submersible pump set', word: 'SUBMERSIBLE' },
+/** Application = pump set type + control panel (one dropdown). `family` is used for the closest-set fallback. */
+export const TYPES = {
+  booster: { label: 'Booster pump set', word: 'BOOSTER', family: 'booster', panel: 'NORMAL CONTROL PANEL (DOL)' },
+  'booster-vfd': { label: 'Booster pump set with VFD panel', word: 'BOOSTER', family: 'booster', suffix: 'WITH VFD', panel: 'VFD CONTROL PANEL' },
+  'booster-ivfd': { label: 'Booster pump set with inbuilt VFD', word: 'BOOSTER', family: 'booster', suffix: 'WITH INBUILT VFD', panel: 'INBUILT VFD (PUMP MOUNTED)' },
+  'booster-sd': { label: 'Booster pump set with star-delta panel', word: 'BOOSTER', family: 'booster', panel: 'STAR-DELTA CONTROL PANEL' },
+  transfer: { label: 'Transfer pump set', word: 'TRANSFER', family: 'transfer', panel: 'NORMAL CONTROL PANEL (DOL)' },
+  'transfer-vfd': { label: 'Transfer pump set with VFD panel', word: 'TRANSFER', family: 'transfer', suffix: 'WITH VFD', panel: 'VFD CONTROL PANEL' },
+  circulation: { label: 'Circulation pump set', word: 'CIRCULATION', family: 'circulation', panel: 'NORMAL CONTROL PANEL (DOL)' },
+  sump: { label: 'Sump pump set', word: 'SUMP', family: 'drainage', panel: 'NORMAL CONTROL PANEL (DOL)' },
+  submersible: { label: 'Submersible pump set', word: 'SUBMERSIBLE', family: 'drainage', panel: 'NORMAL CONTROL PANEL (DOL)' },
 };
-export const PANELS = { normal: 'Normal control panel (DOL)', vfd: 'VFD control panel (PLC)' };
-export const CONFIGS = ['1D+1S', '2D+1S', '3D+1S', '1D+1S/A', '2D', '1D'];
+const hasVessel = (type) => TYPES[type]?.family === 'booster';
 
-/* ---------- Library (page ranges of the original DRAWING_LIBRARY.pdf) ---------- */
-// Legend boxes: text of the GA legend line, e.g. SUCTION LINE 2" (sl), DELIVERY LINE 1.5" (dl),
-// PRESSURE VESSEL 60LTR (pv). dims: existing dimension labels on the GA (L = front length,
-// W = side width, H = overall height).
+export const CONFIGS = [
+  { value: '1D+1S', label: '1 duty + 1 standby' },
+  { value: '2D+1S', label: '2 duty + 1 standby' },
+  { value: '3D+1S', label: '3 duty + 1 standby' },
+  { value: '1D+1A', label: '1 duty + 1 assist' },
+  { value: '1D+1A+1S', label: '1 duty + 1 assist + 1 standby' },
+  { value: '2D+1A+1S', label: '2 duty + 1 assist + 1 standby' },
+  { value: '1D+1S/A', label: '1 duty + 1 standby/assist' },
+  { value: '1D', label: '1 duty' },
+  { value: '2D', label: '2 duty' },
+];
+export const KW_OPTIONS = ['0.37', '0.55', '0.75', '1.1', '1.5', '1.6', '2.2', '3', '4', '5.5', '6.5', '7.5', '9.2', '11', '15', '18.5', '22', '30', '37', '45', '55', '75'];
+export const SIZE_OPTIONS = ['0.75', '1', '1.25', '1.5', '2', '2.5', '3', '4', '5', '6', '8'];
+export const PV_OPTIONS = ['8', '12', '18', '24', '35', '50', '60', '80', '100', '150', '200', '300', '500', '750', '1000'];
+export const MATERIALS = ['SS', 'SS 304', 'SS 316', 'COPPER', 'GI', 'MS', 'uPVC', 'CPVC', 'HDPE'];
+export const QTY_OPTIONS = Array.from({ length: 10 }, (_, i) => String(i + 1).padStart(2, '0'));
+
+/* ---------- Library ---------- */
+// legend: text boxes of the GA legend lines SUCTION LINE (sl), DELIVERY LINE (dl), PRESSURE VESSEL (pv).
+// dims: existing dimension figures on the GA (L = front length, W = side width, H = overall height).
+// tbDx: title-block offset for sheets drawn a little off the standard template ([left part, right part]).
 export const DRAWING_SETS = [
-  { id: 'bst-075-1p-24', app: 'booster', panel: 'normal', config: '1D+1S', kw: 0.75, phase: 1, suction: 1.25, discharge: 1, pv: 24, material: 'SS', pages: ['ga', 'panel', 'wiring'],
+  /* DRAWING_LIBRARY (Aug 2026) */
+  { id: 'bst-075-1p-24', type: 'booster', config: '1D+1S', kw: 0.75, phase: 1, suction: 1.25, discharge: 1, pv: 24, material: 'SS', pages: ['ga', 'panel', 'wiring'],
     legend: { pv: [72, 36, 203, 43], sl: [70.5, 69.5, 170.5, 76], dl: [70.5, 89.5, 156.5, 96] } },
-  { id: 'bst-075-1p-60', app: 'booster', panel: 'normal', config: '1D+1S', kw: 0.75, phase: 1, suction: 1.25, discharge: 1, pv: 60, material: 'SS', pages: ['ga', 'panel', 'wiring'],
+  { id: 'bst-075-1p-60', type: 'booster', config: '1D+1S', kw: 0.75, phase: 1, suction: 1.25, discharge: 1, pv: 60, material: 'SS', pages: ['ga', 'panel', 'wiring'],
     legend: { pv: [76.5, 43, 224, 51.5], sl: [75, 81.5, 190, 89.5], dl: [75, 101, 174, 109] } },
-  { id: 'bst-3-3p-200', app: 'booster', panel: 'normal', config: '1D+1S', kw: 3, phase: 3, suction: 2, discharge: 1.5, pv: 200, material: 'SS', pages: ['ga', 'panel', 'wiring'],
+  { id: 'bst-3-3p-200', type: 'booster', config: '1D+1S', kw: 3, phase: 3, suction: 2, discharge: 1.5, pv: 200, material: 'SS', pages: ['ga', 'panel', 'wiring'],
     legend: { pv: [76, 40, 223, 48.5], sl: [74.5, 78, 170.5, 86], dl: [74.5, 97.5, 182, 105] } },
-  { id: 'bst-4-3p-500', app: 'booster', panel: 'normal', config: '1D+1S', kw: 4, phase: 3, suction: 2, discharge: 1.5, pv: 500, material: 'SS', pages: ['ga', 'panel', 'wiring'],
+  { id: 'bst-4-3p-500', type: 'booster', config: '1D+1S', kw: 4, phase: 3, suction: 2, discharge: 1.5, pv: 500, material: 'SS', pages: ['ga', 'panel', 'wiring'],
     legend: { pv: [73.5, 31.5, 212, 39.5], sl: [72, 67.5, 162.5, 74.5], dl: [72, 85.5, 173, 92.5] } },
-  { id: 'bstv-22-3p-24', app: 'booster', panel: 'vfd', config: '1D+1S', kw: 2.2, phase: 3, suction: 2, discharge: 2, pv: 24, material: 'SS', pages: ['ga', 'panel', 'power', 'control', 'plc'],
+  { id: 'bstv-22-3p-24', type: 'booster-vfd', config: '1D+1S', kw: 2.2, phase: 3, suction: 2, discharge: 2, pv: 24, material: 'SS', pages: ['ga', 'panel', 'power', 'control', 'plc'],
     legend: { sl: [80.5, 46, 173.5, 53.5], dl: [80.5, 66, 175, 73], pv: [81, 170.5, 221.5, 178.3] } },
-  { id: 'bstv-4-3p-60', app: 'booster', panel: 'vfd', config: '1D+1S', kw: 4, phase: 3, suction: 2, discharge: 2, pv: 60, material: 'SS 316', pages: ['ga', 'panel', 'power', 'control', 'plc'],
+  { id: 'bstv-4-3p-60', type: 'booster-vfd', config: '1D+1S', kw: 4, phase: 3, suction: 2, discharge: 2, pv: 60, material: 'SS 316', pages: ['ga', 'panel', 'power', 'control', 'plc'],
     legend: { sl: [68, 43.5, 165, 51], dl: [68, 62.5, 164, 70], pv: [69, 169.2, 211.5, 177.3] },
     dims: { L: [613.5, 510.5, 632.5, 515], W: [330, 510.5, 347, 515], H: [476, 394.5, 494, 399.5] } },
-  { id: 'trf-3-3p-2x15', app: 'transfer', panel: 'normal', config: '1D+1S', kw: 3, phase: 3, suction: 2, discharge: 1.5, material: 'SS', pages: ['ga', 'panel', 'wiring'],
+  { id: 'trf-3-3p-2x15', type: 'transfer', config: '1D+1S', kw: 3, phase: 3, suction: 2, discharge: 1.5, material: 'SS', pages: ['ga', 'panel', 'wiring'],
     legend: { sl: [66.5, 56, 152.5, 63], dl: [66.5, 74.5, 162.5, 81.5] } },
-  { id: 'trf-55-3p-2x15', app: 'transfer', panel: 'normal', config: '1D+1S', kw: 5.5, phase: 3, suction: 2, discharge: 1.5, material: 'SS', pages: ['ga', 'panel', 'wiring'],
+  { id: 'trf-55-3p-2x15', type: 'transfer', config: '1D+1S', kw: 5.5, phase: 3, suction: 2, discharge: 1.5, material: 'SS', pages: ['ga', 'panel', 'wiring'],
     legend: { sl: [79.5, 67.5, 183.5, 76], dl: [79.5, 89, 195.5, 97.5] } },
-  { id: 'trf-55-3p-2x2', app: 'transfer', panel: 'normal', config: '1D+1S', kw: 5.5, phase: 3, suction: 2, discharge: 2, material: 'SS', pages: ['ga', 'panel', 'wiring'],
+  { id: 'trf-55-3p-2x2', type: 'transfer', config: '1D+1S', kw: 5.5, phase: 3, suction: 2, discharge: 2, material: 'SS', pages: ['ga', 'panel', 'wiring'],
     legend: { sl: [81, 78, 175, 85.5], dl: [81, 101.5, 176, 109] } },
-  { id: 'trf-55-3p-2x2-316', app: 'transfer', panel: 'normal', config: '1D+1S', kw: 5.5, phase: 3, suction: 2, discharge: 2, material: 'SS 316', pages: ['ga', 'panel', 'wiring'],
+  { id: 'trf-55-3p-2x2-316', type: 'transfer', config: '1D+1S', kw: 5.5, phase: 3, suction: 2, discharge: 2, material: 'SS 316', pages: ['ga', 'panel', 'wiring'],
     legend: { sl: [74.5, 79, 169, 87], dl: [74.5, 103, 170, 110.5] },
     dims: { L: [619.5, 499.3, 636.5, 504], W: [375.5, 499.3, 394, 504] } },
-  { id: 'smp-037-1p', app: 'sump', panel: 'normal', config: '1D+1S', kw: 0.37, phase: 1, pages: ['panel', 'wiring'] },
-  { id: 'smp-15-1p', app: 'sump', panel: 'normal', config: '1D+1S', kw: 1.5, phase: 1, pages: ['panel', 'wiring'] },
-  { id: 'sub-16-3p', app: 'submersible', panel: 'normal', config: '1D+1S/A', kw: 1.6, phase: 3, pages: ['panel', 'wiring'] },
+  { id: 'smp-037-1p', type: 'sump', config: '1D+1S', kw: 0.37, phase: 1, pages: ['panel', 'wiring'] },
+  { id: 'smp-15-1p', type: 'sump', config: '1D+1S', kw: 1.5, phase: 1, pages: ['panel', 'wiring'] },
+  { id: 'sub-16-3p', type: 'submersible', config: '1D+1S/A', kw: 1.6, phase: 3, pages: ['panel', 'wiring'] },
+
+  /* DRAWING_LIBRARY-R1 (Dec 2026) */
+  { id: 'bsti-15-3p-2x2-cu', type: 'booster-ivfd', config: '1D+1A+1S', kw: 1.5, phase: 3, suction: 2, discharge: 2, pv: 60, material: 'COPPER', pages: ['ga'],
+    legend: { pv: [62, 37.5, 179, 43.5], sl: [61, 52, 138.5, 57.5], dl: [61, 67.5, 139, 73.5] } },
+  { id: 'bsti-22-3p-25x25-cu', type: 'booster-ivfd', config: '1D+1A+1S', kw: 2.2, phase: 3, suction: 2.5, discharge: 2.5, pv: 60, material: 'COPPER', pages: ['ga'],
+    legend: { pv: [62.5, 35, 179, 41], sl: [61, 49.5, 146.5, 55], dl: [61, 65, 147.5, 71] } },
+  { id: 'bstv-3-3p-3x3-316-200', type: 'booster-vfd', config: '1D+1S', kw: 3, phase: 3, suction: 3, discharge: 3, pv: 200, material: 'SS 316', pages: ['ga', 'panel', 'power', 'control', 'plc'],
+    legend: { sl: [76.5, 51, 170, 58.5], dl: [76.5, 70, 171, 77], pv: [77.5, 175.5, 222, 183] } },
+  { id: 'bstsd-11-3p-25x25-304-500', type: 'booster-sd', config: '1D+1S', kw: 11, phase: 3, suction: 2.5, discharge: 2.5, pv: 500, material: 'SS 304', pages: ['ga', 'panel', 'wiring'],
+    legend: { sl: [74.5, 47, 178, 54], dl: [74.5, 65.5, 179, 73], pv: [75, 171.5, 220, 178.5] } },
+  { id: 'trf-15-3p-125x1-cu', type: 'transfer', config: '1D+1S', kw: 1.5, phase: 3, suction: 1.25, discharge: 1, material: 'COPPER', pages: ['ga', 'panel', 'wiring'],
+    legend: { sl: [66, 76.5, 167, 83], dl: [66, 98, 153, 104.5] } },
+  { id: 'trf-3-3p-15x125-cu', type: 'transfer', config: '1D+1S', kw: 3, phase: 3, suction: 1.5, discharge: 1.25, material: 'COPPER', pages: ['ga', 'panel', 'wiring'],
+    legend: { sl: [66, 76.5, 161, 83], dl: [66, 98, 167.5, 104.5] } },
+  { id: 'trfv-30-3p-2d1s-4x4-316', type: 'transfer-vfd', config: '2D+1S', kw: 30, phase: 3, suction: 4, discharge: 4, material: 'SS 316', pages: ['ga', 'panel', 'power', 'control', 'plc'],
+    legend: { sl: [60.5, 51, 154, 58.5], dl: [60.5, 69.5, 155, 77] } },
+  { id: 'circ-3-3p-2x15-cu', type: 'circulation', config: '1D+1S', kw: 3, phase: 3, suction: 2, discharge: 1.5, material: 'COPPER', pages: ['ga', 'panel', 'wiring'],
+    legend: { sl: [66, 76.5, 152, 83], dl: [66, 98, 162, 104.5] } },
+  { id: 'smp-11-3p-1d1a', type: 'sump', config: '1D+1A', kw: 1.1, phase: 3, pages: ['panel', 'wiring'] },
+  { id: 'smp-65-3p-1d1a', type: 'sump', config: '1D+1A', kw: 6.5, phase: 3, pages: ['panel', 'wiring'], tbDx: [0.5, -1.8] },
 ].map((s) => ({ ...s, file: `ga-drawings/${s.id}.pdf` }));
+
+const R1_IDS = new Set(['bsti-15-3p-2x2-cu', 'bsti-22-3p-25x25-cu', 'bstv-3-3p-3x3-316-200', 'bstsd-11-3p-25x25-304-500', 'trf-15-3p-125x1-cu', 'trf-3-3p-15x125-cu', 'trfv-30-3p-2d1s-4x4-316', 'circ-3-3p-2x15-cu']);
 
 export const PAGE_LABEL = { ga: 'General arrangement', panel: 'Control panel layout', wiring: 'Wiring diagram', power: 'Power diagram', control: 'Control circuit', plc: 'PLC wiring' };
 
+const inch = (v) => `${Number(v)}"`;
 export const setLabel = (s) =>
-  `${APPS[s.app].word} ${s.config} · ${s.kw} kW ${s.phase === 1 ? '1Ph' : '3Ph'}${s.suction ? ` · ${inch(s.suction)}×${inch(s.discharge)}` : ''}${s.pv ? ` · ${s.pv} L PV` : ''}${s.material === 'SS 316' ? ' · SS316' : ''} · ${s.panel === 'vfd' ? 'VFD' : 'DOL'} (${s.pages.length} pp)`;
+  [TYPES[s.type].label, s.config, `${s.kw} kW ${s.phase === 1 ? '1Ph' : '3Ph'}`, s.suction ? `${inch(s.suction)}×${inch(s.discharge)}` : '', s.pv ? `${s.pv} L PV` : '', s.material || '', `${s.pages.length} sheet${s.pages.length > 1 ? 's' : ''}`]
+    .filter(Boolean)
+    .join(' · ');
 
 /* ---------- Inputs ---------- */
 export const defaultGaInputs = () => ({
-  app: 'booster',
-  panel: 'normal',
+  type: 'booster',
   config: '1D+1S',
   pumpName: '',
   kw: '',
@@ -83,44 +131,50 @@ export const defaultGaInputs = () => ({
   titleOverride: '',
 });
 
+/** Older saved inputs used app + panel. */
+export function migrateGaInputs(s) {
+  if (!s || s.type) return s;
+  const type = s.app === 'booster' && s.panel === 'vfd' ? 'booster-vfd' : s.app === 'transfer' && s.panel === 'vfd' ? 'transfer-vfd' : TYPES[s.app] ? s.app : 'booster';
+  const { app, panel, ...rest } = s; // eslint-disable-line no-unused-vars
+  return { ...rest, type, material: rest.material === 'Copper' ? 'COPPER' : rest.material };
+}
+
 const num = (v) => {
   const n = parseFloat(String(v ?? '').replace(',', '.'));
   return Number.isFinite(n) ? n : null;
 };
-const inch = (v) => `${Number(v)}"`;
 const fmtInch = (v) => {
   const n = num(v);
   return n == null ? String(v || '').trim() : `${+n.toFixed(2)}"`;
 };
 
-/** Parse '2D+1S', '1D+1S/A' … into words for the title. */
+/** '2D+1S' → '2DUTY+1STANDBY', '1D+1A+1S' → '1DUTY+1ASSIST+1STANDBY', '1D+1S/A' → '1DUTY+1STANDBY/ASSIST'. */
 export function configWords(cfg) {
-  const m = /^(\d+)D(?:\+(\d+)S(\/A)?)?$/i.exec(String(cfg || '').replace(/\s+/g, ''));
-  if (!m) return String(cfg || '').toUpperCase();
-  const d = `${m[1]}DUTY`;
-  if (!m[2]) return d;
-  return `${d}+${m[2]}STANDBY${m[3] ? '/ASSIST' : ''}`;
+  const parts = String(cfg || '').replace(/\s+/g, '').toUpperCase().split('+');
+  const word = { D: 'DUTY', A: 'ASSIST', S: 'STANDBY' };
+  const out = parts.map((p) => {
+    const m = /^(\d+)([DAS])(\/A)?$/.exec(p);
+    return m ? `${m[1]}${word[m[2]]}${m[3] ? '/ASSIST' : ''}` : p;
+  });
+  return out.join('+');
 }
 
-/** Rank the library sets for the inputs: application and panel first, then configuration, phase, kW, sizes, vessel. */
+/** Rank the library sets: application type first, then configuration, phase, kW, sizes, vessel. */
 export function rankSets(inp, sets = DRAWING_SETS) {
   const kw = num(inp.kw);
   const sx = num(inp.suction);
   const dx = num(inp.discharge);
   const pv = num(inp.pv);
   const ph = Number(inp.phase) || 3;
+  const want = TYPES[inp.type] || TYPES.booster;
   return sets
     .map((s) => {
       const notes = [];
       let score = 0;
-      if (s.app !== inp.app) {
-        const near = (s.app === 'sump' && inp.app === 'submersible') || (s.app === 'submersible' && inp.app === 'sump');
-        score += near ? 400 : 5000;
-        notes.push(`drawn as ${APPS[s.app].label.toLowerCase()}`);
-      }
-      if (s.panel !== inp.panel) {
-        score += 1000;
-        notes.push(s.panel === 'vfd' ? 'drawing has a VFD panel' : 'drawing has a normal (DOL) panel');
+      const have = TYPES[s.type];
+      if (s.type !== inp.type) {
+        score += have.family === want.family ? 1000 : 5000;
+        notes.push(`drawing is a ${have.label.toLowerCase()}`);
       }
       if (s.config !== inp.config) {
         score += 200;
@@ -130,7 +184,7 @@ export function rankSets(inp, sets = DRAWING_SETS) {
       if (kw != null) score += Math.abs(Math.log((kw + 0.1) / (s.kw + 0.1))) * 40;
       if (sx != null && s.suction) score += Math.abs(sx - s.suction) * 20;
       if (dx != null && s.discharge) score += Math.abs(dx - s.discharge) * 20;
-      if (inp.app === 'booster' && pv != null && s.pv) score += Math.abs(Math.log(pv / s.pv)) * 8;
+      if (pv != null && s.pv) score += Math.abs(Math.log(pv / s.pv)) * 8;
       if (inp.material && s.material && inp.material !== s.material) score += 2;
       return { set: s, score, notes, exact: notes.length === 0 };
     })
@@ -146,11 +200,11 @@ export function pickSet(inp) {
   return { ...ranked[0], manual: false, ranked };
 }
 
-/** Title lines for the title block (line 1: application + configuration; line 2: pump / electrical; line 3: manifolds). */
+/** Title lines (1: application + configuration; 2: pump / electrical; 3: manifolds + vessel). */
 export function titleLines(inp) {
   if (String(inp.titleOverride || '').trim()) return inp.titleOverride.split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 3);
-  const app = APPS[inp.app]?.word || 'PUMP';
-  const l1 = `${app} PUMPSET(${configWords(inp.config)})${inp.panel === 'vfd' ? ' WITH VFD' : ''}`;
+  const t = TYPES[inp.type] || TYPES.booster;
+  const l1 = `${t.word} PUMPSET(${configWords(inp.config)})${t.suffix ? ` ${t.suffix}` : ''}`;
   const kw = num(inp.kw);
   const elec = [kw != null ? `${+kw.toFixed(2)}KW` : '', Number(inp.phase) === 1 ? '1PH,220/240V' : '3PH,380/415V', '50Hz'].filter(Boolean).join(', ');
   const l2 = [String(inp.pumpName || '').trim().toUpperCase(), elec].filter(Boolean).join(' - ');
@@ -158,8 +212,8 @@ export function titleLines(inp) {
   const d = fmtInch(inp.discharge);
   const pv = num(inp.pv);
   let l3 = '';
-  if (s || d) l3 = `${s || '-'}X${d || '-'} ${inp.material || 'SS'} MANIFOLDS`;
-  if (inp.app === 'booster' && pv) l3 = `${l3 ? `${l3} ` : ''}WITH ${pv} LTR P.V`;
+  if (s || d) l3 = `${s || '-'}X${d || '-'} ${String(inp.material || 'SS').toUpperCase()} MANIFOLDS`;
+  if (hasVessel(inp.type) && pv) l3 = `${l3 ? `${l3} ` : ''}WITH ${pv} LTR P.V`;
   return [l1, l2, l3].filter(Boolean);
 }
 
@@ -173,126 +227,138 @@ const TB = {
   ref: [366, 530, 462, 538.2],
   job: [508.3, 530, 535, 538.2],
   qty: [573.8, 530, 601.5, 538.2],
-  rows: [538.5, 547.5, 557, 566, 575, 584], // top of rows 2..6 (row bottoms = next top; last ends 584)
+  rows: [538.5, 547.5, 557, 566, 575, 584], // tops of rows 2..6 (last row ends at 584)
   rowEnd: 584,
   labelX: [272.5, 358.5],
   valueX: [366, 601.5],
-  title: [[630, 527.8, 835.6, 556.6], [605, 537, 630.2, 556.6]],
+  title: [[630, 527.8, 835.3, 556.6], [605, 537, 630.2, 556.6]],
   titleX: [606, 835],
   date: [712.3, 575.8, 767.2, 583.4],
-  page: [795.8, 584.8, 835.7, 592.4],
+  page: [795.8, 584.8, 835, 592.4],
   names: { drawnBy: [649.8, 566.8, 710.8, 574.4], checkedBy: [649.8, 575.8, 710.8, 583.4], approvedBy: [649.8, 584.8, 710.8, 592.4] },
 };
 
 /* ---------- PDF ---------- */
-const PH = 595; // landscape height (portrait page width)
-const PW = 842;
+const LW = 841.89; // A4 landscape
+const LH = 595.28;
 
-function sheetWriter(page, fonts) {
-  // Landscape drawing space: x right, y up, origin bottom-left of the turned drawing.
-  const ops = [];
-  const begin = () => page.pushOperators(pushGraphicsState(), concatTransformationMatrix(0, -1, 1, 0, 0, PW));
-  const end = () => page.pushOperators(popGraphicsState());
-  const white = ([x0, y0, x1, y1]) => page.drawRectangle({ x: x0, y: PH - y1, width: x1 - x0, height: y1 - y0, color: rgb(1, 1, 1) });
+function sheetWriter(page, fonts, tbDx = [0, 0]) {
+  // Landscape page, positions given top-down. Title-block boxes are shifted for off-template sheets.
+  const dx = (x) => x + (x >= 600 ? tbDx[1] : x >= 260 ? tbDx[0] : 0);
+  const white = ([x0, y0, x1, y1], tb) => {
+    const a = tb ? dx(x0) : x0;
+    const b = tb ? dx(x1) : x1;
+    page.drawRectangle({ x: a, y: LH - y1, width: b - a, height: y1 - y0, color: rgb(1, 1, 1) });
+  };
   /** Text with its baseline at y (top-down) – shrinks to fit maxW. */
-  const text = (s, x, y, { size = 7, bold = true, maxW, align = 'left', color = rgb(0, 0, 0) } = {}) => {
+  const text = (s, x, y, { size = 7, bold = true, maxW, align = 'left', tb } = {}) => {
     const str = clean(String(s ?? ''));
     if (!str) return;
     const f = bold ? fonts.bold : fonts.reg;
     let sz = size;
     if (maxW) while (sz > 3.5 && f.widthOfTextAtSize(str, sz) > maxW) sz -= 0.2;
     const w = f.widthOfTextAtSize(str, sz);
-    const xx = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x;
-    page.drawText(str, { x: xx, y: PH - y, size: sz, font: f, color });
+    const x0 = tb ? dx(x) : x;
+    const xx = align === 'center' ? x0 - w / 2 : align === 'right' ? x0 - w : x0;
+    page.drawText(str, { x: xx, y: LH - y, size: sz, font: f, color: rgb(0, 0, 0) });
   };
-  const line = (x0, y0, x1, y1, t = 0.6) => page.drawLine({ start: { x: x0, y: PH - y0 }, end: { x: x1, y: PH - y1 }, thickness: t, color: rgb(0, 0, 0) });
+  const line = (x0, y0, x1, y1, t = 0.6) => page.drawLine({ start: { x: x0, y: LH - y0 }, end: { x: x1, y: LH - y1 }, thickness: t, color: rgb(0, 0, 0) });
   /** Replace a text box: white out, then write in the same height. */
   const replace = (box, s, { pad = 0.8, size, align = 'left', maxW } = {}) => {
     const [x0, y0, x1, y1] = box;
     white([x0 - pad, y0 - pad, x1 + pad, y1 + pad]);
-    const cap = y1 - y0;
-    const sz = size || cap / 0.72;
-    const x = align === 'center' ? (x0 + x1) / 2 : x0;
-    text(s, x, y1, { size: sz, align, maxW });
+    const sz = size || (y1 - y0) / 0.72;
+    text(s, align === 'center' ? (x0 + x1) / 2 : x0, y1, { size: sz, align, maxW });
   };
-  return { begin, end, white, text, line, replace, ops };
+  return { white, text, line, replace };
 }
 
 /**
- * Build the drawing set PDF.
+ * Build the drawing set PDF (A4 landscape pages).
  * @param {Uint8Array|ArrayBuffer} srcBytes – the library set PDF
  * @param {object} set – entry of DRAWING_SETS
  * @param {object} inp – inputs (defaultGaInputs shape)
  */
 export async function buildGaDrawing(srcBytes, set, inp) {
-  const doc = await PDFDocument.load(srcBytes);
+  const src = await PDFDocument.load(srcBytes);
+  const doc = await PDFDocument.create();
   const fonts = { reg: await doc.embedFont(StandardFonts.Helvetica), bold: await doc.embedFont(StandardFonts.HelveticaBold) };
-  const pages = doc.getPages();
-  const n = pages.length;
+  const srcPages = src.getPages();
+  const embedded = await doc.embedPages(srcPages);
+  const n = srcPages.length;
   const lines = titleLines(inp);
   const dimL = num(inp.L);
   const dimW = num(inp.W);
   const dimH = num(inp.H);
   const wt = num(inp.weight);
   const hasDims = [dimL, dimW, dimH, wt].some((v) => v != null);
+  const tp = TYPES[inp.type] || TYPES.booster;
 
-  pages.forEach((page, i) => {
-    const w = sheetWriter(page, fonts);
-    w.begin();
+  embedded.forEach((emb, i) => {
+    const page = doc.addPage([LW, LH]);
+    const { width: sw, height: sh } = emb;
+    if (sw < sh) {
+      // portrait sheet with the drawing turned: rotate it upright (x, y) → (W − y, x)
+      page.drawPage(emb, { x: LW, y: 0, rotate: degrees(90), xScale: LH / sw, yScale: LW / sh });
+    } else page.drawPage(emb, { x: 0, y: 0, xScale: LW / sw, yScale: LH / sh });
+    const w = sheetWriter(page, fonts, set.tbDx);
 
     /* title block */
-    w.white(TB.ref);
-    w.text(inp.refNo, TB.ref[0] + 2, TB.ref[3] - 0.8, { size: 6.6, maxW: TB.ref[2] - TB.ref[0] - 3 });
-    w.white(TB.job);
-    w.text(inp.jobNo, TB.job[0] + 1.5, TB.job[3] - 0.8, { size: 6.2, maxW: TB.job[2] - TB.job[0] - 2.5 });
+    w.white(TB.ref, true);
+    w.text(inp.refNo, TB.ref[0] + 2, TB.ref[3] - 0.8, { size: 6.6, maxW: TB.ref[2] - TB.ref[0] - 3, tb: true });
+    w.white(TB.job, true);
+    w.text(inp.jobNo, TB.job[0] + 1.5, TB.job[3] - 0.8, { size: 6.2, maxW: TB.job[2] - TB.job[0] - 2.5, tb: true });
     if (String(inp.qty || '').trim()) {
-      w.white(TB.qty);
-      w.text(inp.qty, TB.qty[0] + 4, TB.qty[3] - 0.8, { size: 6.6, maxW: TB.qty[2] - TB.qty[0] - 5 });
+      w.white(TB.qty, true);
+      w.text(inp.qty, TB.qty[0] + 4, TB.qty[3] - 0.8, { size: 6.6, maxW: TB.qty[2] - TB.qty[0] - 5, tb: true });
     }
     const rows = [
       ['PROJECT', inp.projectName],
       ['CLIENT', inp.client],
       ['PUMP MODEL', inp.pumpName],
-      ['CONFIGURATION', `${configWords(inp.config)}${inp.panel === 'vfd' ? ' - VFD PANEL' : ''}`],
+      ['CONFIGURATION', `${configWords(inp.config)} - ${tp.panel}`],
       ['SUCTION / DISCHARGE', inp.suction || inp.discharge ? `${fmtInch(inp.suction) || '-'} / ${fmtInch(inp.discharge) || '-'}` : ''],
     ];
     rows.forEach(([label, value], r) => {
       if (!String(value || '').trim()) return;
       const top = TB.rows[r];
       const bot = TB.rows[r + 1] ?? TB.rowEnd;
-      w.white([TB.labelX[0], top + 0.8, TB.labelX[1], bot - 0.8]);
-      w.white([TB.valueX[0], top + 0.8, TB.valueX[1], bot - 0.8]);
-      w.text(label, TB.labelX[0] + 2, bot - 2.4, { size: 6.4, maxW: TB.labelX[1] - TB.labelX[0] - 4 });
-      w.text(String(value).toUpperCase(), TB.valueX[0] + 2, bot - 2.4, { size: 6.4, maxW: TB.valueX[1] - TB.valueX[0] - 4 });
+      w.white([TB.labelX[0], top + 0.8, TB.labelX[1], bot - 0.8], true);
+      w.white([TB.valueX[0], top + 0.8, TB.valueX[1], bot - 0.8], true);
+      w.text(label, TB.labelX[0] + 2, bot - 2.4, { size: 6.4, maxW: TB.labelX[1] - TB.labelX[0] - 4, tb: true });
+      w.text(String(value).toUpperCase(), TB.valueX[0] + 2, bot - 2.4, { size: 6.4, maxW: TB.valueX[1] - TB.valueX[0] - 4, tb: true });
     });
 
-    TB.title.forEach((b) => w.white(b));
+    TB.title.forEach((b) => w.white(b, true));
+    const mid = (TB.titleX[0] + TB.titleX[1]) / 2;
     const tw = TB.titleX[1] - TB.titleX[0];
     if (lines.length <= 2) {
-      w.text(lines[0], 733, 536.2, { size: 7, align: 'center', maxW: 200 });
-      if (lines[1]) w.text(lines[1], (TB.titleX[0] + TB.titleX[1]) / 2, 548.8, { size: 7, align: 'center', maxW: tw - 4 });
+      w.text(lines[0], 733, 536.2, { size: 7, align: 'center', maxW: 200, tb: true });
+      if (lines[1]) w.text(lines[1], mid, 548.8, { size: 7, align: 'center', maxW: tw - 4, tb: true });
     } else {
-      w.text(lines[0], 733, 535.4, { size: 6.4, align: 'center', maxW: 200 });
-      w.text(lines[1], (TB.titleX[0] + TB.titleX[1]) / 2, 545, { size: 6.2, align: 'center', maxW: tw - 4 });
-      w.text(lines[2], (TB.titleX[0] + TB.titleX[1]) / 2, 554, { size: 6.2, align: 'center', maxW: tw - 4 });
+      w.text(lines[0], 733, 535.4, { size: 6.4, align: 'center', maxW: 200, tb: true });
+      w.text(lines[1], mid, 545, { size: 6.2, align: 'center', maxW: tw - 4, tb: true });
+      w.text(lines[2], mid, 554, { size: 6.2, align: 'center', maxW: tw - 4, tb: true });
     }
 
     if (inp.date) {
-      w.white(TB.date);
-      w.text(fmtDate(inp.date), (TB.date[0] + TB.date[2]) / 2, TB.date[3] - 0.6, { size: 6.4, align: 'center' });
+      w.white(TB.date, true);
+      w.text(fmtDate(inp.date), (TB.date[0] + TB.date[2]) / 2, TB.date[3] - 0.6, { size: 6.4, align: 'center', tb: true });
     }
     for (const k of ['drawnBy', 'checkedBy', 'approvedBy']) {
       if (!String(inp[k] || '').trim()) continue;
       const b = TB.names[k];
-      w.white(b);
-      w.text(String(inp[k]).toUpperCase(), (b[0] + b[2]) / 2, b[3] - 0.6, { size: 6.2, align: 'center', maxW: b[2] - b[0] - 2 });
+      w.white(b, true);
+      w.text(String(inp[k]).toUpperCase(), (b[0] + b[2]) / 2, b[3] - 0.6, { size: 6.2, align: 'center', maxW: b[2] - b[0] - 2, tb: true });
     }
-    w.white(TB.page);
-    w.text(`${i + 1}/${n}`, (TB.page[0] + TB.page[2]) / 2, TB.page[3] - 0.6, { size: 6.4, align: 'center' });
+    w.white(TB.page, true);
+    w.text(`${i + 1}/${n}`, (TB.page[0] + TB.page[2]) / 2, TB.page[3] - 0.6, { size: 6.4, align: 'center', tb: true });
 
     /* general arrangement: legend sizes + dimensions */
     if (set.pages[i] === 'ga') {
-      const lg = set.legend || {};
+      // R1 legend boxes were measured on the glyph cores – grow them to the full cap height.
+      const g = set.id && R1_IDS.has(set.id) ? 0.9 : 0;
+      const lg = Object.fromEntries(Object.entries(set.legend || {}).map(([k, [x0, y0, x1, y1]]) => [k, [x0, y0 - g, x1, y1]]));
       if (lg.sl && String(inp.suction || '').trim()) w.replace(lg.sl, `SUCTION LINE  ${fmtInch(inp.suction)}`);
       if (lg.dl && String(inp.discharge || '').trim()) w.replace(lg.dl, `DELIVERY LINE ${fmtInch(inp.discharge)}`);
       if (lg.pv && num(inp.pv)) w.replace(lg.pv, `PRESSURE VESSEL ${num(inp.pv)}LTR`);
@@ -302,7 +368,7 @@ export async function buildGaDrawing(srcBytes, set, inp) {
       put(dm.W, dimW);
       put(dm.H, dimH);
       if (hasDims) {
-        // Dimension table in the free area under the legend / notes (left side of every GA sheet).
+        // "Overall dimensions" table in the free area under the legend / notes (left side of every GA sheet).
         const x0 = 24;
         const x1 = 148;
         const rowsD = [
@@ -329,11 +395,10 @@ export async function buildGaDrawing(srcBytes, set, inp) {
         w.line(x0 + 72, y0 + rh, x0 + 72, y1, 0.4);
       }
     }
-    w.end();
   });
   doc.setTitle(clean(`${lines[0]} - ${inp.projectName || 'GA drawing'}`));
   doc.setProducer('Greenland Pump Engineering Suite');
   return doc.save({ useObjectStreams: true });
 }
 
-export const gaFileName = (inp) => `GA_${(APPS[inp.app]?.word || 'PUMP').toLowerCase()}_${String(inp.config || '').replace(/[^\w]+/g, '')}_${String(inp.projectName || 'drawing').trim() || 'drawing'}`;
+export const gaFileName = (inp) => `GA_${String(inp.type || 'pump').replace(/-/g, '_')}_${String(inp.config || '').replace(/[^\w]+/g, '')}_${String(inp.projectName || 'drawing').trim() || 'drawing'}`;

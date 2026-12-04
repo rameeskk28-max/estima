@@ -1,16 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DraftingCompass, FileDown, PackagePlus, TriangleAlert, CheckCircle2, LoaderCircle, Ruler, FolderKanban, Layers, RotateCcw, ExternalLink } from 'lucide-react';
 import { useStore } from '../../store.jsx';
-import { Card, Field, TextField, SelectField, downloadBytes, safeName } from '../../components/ui.jsx';
-import { APPS, PANELS, CONFIGS, DRAWING_SETS, PAGE_LABEL, defaultGaInputs, pickSet, setLabel, titleLines, buildGaDrawing, gaFileName } from '../../lib/gaDrawings.js';
+import { Card, Field, TextField, downloadBytes, safeName } from '../../components/ui.jsx';
+import { TYPES, CONFIGS, KW_OPTIONS, SIZE_OPTIONS, PV_OPTIONS, MATERIALS, QTY_OPTIONS, DRAWING_SETS, PAGE_LABEL, defaultGaInputs, migrateGaInputs, pickSet, setLabel, titleLines, buildGaDrawing, gaFileName } from '../../lib/gaDrawings.js';
 
 const KEY = 'gl-ga-drawings-v1';
 const GA_ENTRY_TITLE = 'GENERAL ARRANGEMENT & WIRING DRAWINGS';
-const SIZES = ['0.75', '1', '1.25', '1.5', '2', '2.5', '3', '4', '5', '6'];
 
 const load = () => {
   try {
-    return { ...defaultGaInputs(), ...(JSON.parse(localStorage.getItem(KEY)) || {}) };
+    return { ...defaultGaInputs(), ...(migrateGaInputs(JSON.parse(localStorage.getItem(KEY))) || {}) };
   } catch {
     return defaultGaInputs();
   }
@@ -26,20 +25,20 @@ async function setBytes(set) {
   return cache.get(set.id);
 }
 
-/** Text input with a list of common pipe sizes (inches). */
-function InchField({ label, value, onChange }) {
-  const id = `inch-${label.replace(/\W/g, '')}`;
+/** Dropdown with an empty "select" entry and the current value kept even if it is not in the list. */
+function Pick({ label, value, onChange, options, empty = 'Select…', fmt = (v) => v, hint, className = '' }) {
+  const list = options.map((o) => (typeof o === 'string' ? { value: o, label: fmt(o) } : o));
+  if (value && !list.some((o) => o.value === String(value))) list.unshift({ value: String(value), label: fmt(String(value)) });
   return (
-    <Field label={label}>
-      <div className="relative">
-        <input className="field pr-10" list={id} inputMode="decimal" value={value ?? ''} onChange={(e) => onChange(e.target.value.replace(/["”]/g, ''))} placeholder="e.g. 2" />
-        <span className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-xs text-slate-500">inch</span>
-        <datalist id={id}>
-          {SIZES.map((s) => (
-            <option key={s} value={s} />
-          ))}
-        </datalist>
-      </div>
+    <Field label={label} hint={hint} className={className}>
+      <select className="field" value={String(value ?? '')} onChange={(e) => onChange(e.target.value)}>
+        {empty != null && <option value="">{empty}</option>}
+        {list.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
     </Field>
   );
 }
@@ -48,7 +47,7 @@ export function GaDrawingsTab() {
   const { project, entries, setEntries, addFiles, files, notify, uid } = useStore();
   const [inp, setInp] = useState(() => {
     const s = load();
-    return { ...s, projectName: s.projectName || project.projectName || '', client: s.client || project.client || '' };
+    return { ...s, pv: s.pv, projectName: s.projectName || project.projectName || '', client: s.client || project.client || '' };
   });
   const upd = (patch) => setInp((f) => ({ ...f, ...patch }));
   useEffect(() => {
@@ -62,7 +61,7 @@ export function GaDrawingsTab() {
   const pick = useMemo(() => pickSet(inp), [inp]);
   const set = pick.set;
   const lines = titleLines(inp);
-  const isBooster = inp.app === 'booster';
+  const hasPv = TYPES[inp.type]?.family === 'booster';
 
   /* live preview */
   const [preview, setPreview] = useState(null);
@@ -124,44 +123,32 @@ export function GaDrawingsTab() {
     }
   };
 
-  const appOptions = Object.entries(APPS).map(([value, a]) => ({ value, label: a.label }));
-  const panelOptions = Object.entries(PANELS).map(([value, label]) => ({ value, label }));
-  const configOptions = CONFIGS.map((c) => ({ value: c, label: c.replace('D', ' duty').replace('+', ' + ').replace(/(\d)S\/A/, '$1 standby/assist').replace(/(\d)S$/, '$1 standby') }));
+  const typeOptions = Object.entries(TYPES).map(([value, t]) => ({ value, label: t.label }));
+  const inchFmt = (v) => `${v}"`;
 
   return (
     <div className="grid gap-5 xl:grid-cols-[440px_1fr]">
       <div className="space-y-5">
         <Card title="Pump set" icon={Layers}>
           <div className="grid gap-3 sm:grid-cols-2">
-            <SelectField label="Application" value={inp.app} onChange={(v) => upd({ app: v, setId: '' })} options={appOptions} />
-            <SelectField label="Control panel" value={inp.panel} onChange={(v) => upd({ panel: v, setId: '' })} options={panelOptions} />
-            <SelectField label="Configuration" value={inp.config} onChange={(v) => upd({ config: v, setId: '' })} options={configOptions} />
+            <Pick label="Application" value={inp.type} onChange={(v) => upd({ type: v, setId: '' })} options={typeOptions} empty={null} className="sm:col-span-2" />
+            <Pick label="Configuration" value={inp.config} onChange={(v) => upd({ config: v, setId: '' })} options={CONFIGS} empty={null} />
             <TextField label="Pump name / model" value={inp.pumpName} onChange={(v) => upd({ pumpName: v })} placeholder="e.g. EVMS 10-6" />
-            <TextField label="Motor rating (kW)" value={inp.kw} onChange={(v) => upd({ kw: v })} inputMode="decimal" placeholder="e.g. 2.2" />
-            <SelectField
+            <Pick label="Motor rating" value={inp.kw} onChange={(v) => upd({ kw: v })} options={KW_OPTIONS} fmt={(v) => `${v} kW`} />
+            <Pick
               label="Power supply"
               value={String(inp.phase)}
               onChange={(v) => upd({ phase: v })}
+              empty={null}
               options={[
                 { value: '3', label: '3 phase, 380/415 V, 50 Hz' },
                 { value: '1', label: '1 phase, 220/240 V, 50 Hz' },
               ]}
             />
-            <InchField label="Suction header" value={inp.suction} onChange={(v) => upd({ suction: v })} />
-            <InchField label="Discharge header" value={inp.discharge} onChange={(v) => upd({ discharge: v })} />
-            <SelectField
-              label="Manifold material"
-              value={inp.material}
-              onChange={(v) => upd({ material: v })}
-              options={[
-                { value: 'SS', label: 'SS (stainless steel)' },
-                { value: 'SS 304', label: 'SS 304' },
-                { value: 'SS 316', label: 'SS 316' },
-                { value: 'GI', label: 'GI' },
-                { value: 'uPVC', label: 'uPVC' },
-              ]}
-            />
-            {isBooster && <TextField label="Pressure vessel (litres)" value={inp.pv} onChange={(v) => upd({ pv: v })} inputMode="decimal" placeholder="e.g. 100" />}
+            <Pick label="Suction header" value={inp.suction} onChange={(v) => upd({ suction: v })} options={SIZE_OPTIONS} fmt={inchFmt} />
+            <Pick label="Discharge header" value={inp.discharge} onChange={(v) => upd({ discharge: v })} options={SIZE_OPTIONS} fmt={inchFmt} />
+            <Pick label="Manifold material" value={inp.material} onChange={(v) => upd({ material: v })} options={MATERIALS} empty={null} />
+            {hasPv && <Pick label="Pressure vessel" value={inp.pv} onChange={(v) => upd({ pv: v })} options={PV_OPTIONS} fmt={(v) => `${v} litres`} empty="No vessel" />}
           </div>
         </Card>
 
@@ -181,7 +168,7 @@ export function GaDrawingsTab() {
             <TextField label="Client / contractor" value={inp.client} onChange={(v) => upd({ client: v })} className="sm:col-span-2" />
             <TextField label="Ref drawing no." value={inp.refNo} onChange={(v) => upd({ refNo: v })} placeholder="GL-FE-26-…" />
             <TextField label="Job no." value={inp.jobNo} onChange={(v) => upd({ jobNo: v })} />
-            <TextField label="Quantity" value={inp.qty} onChange={(v) => upd({ qty: v })} />
+            <Pick label="Quantity (sets)" value={inp.qty} onChange={(v) => upd({ qty: v })} options={QTY_OPTIONS} empty={null} />
             <Field label="Date">
               <input type="date" className="field" value={inp.date} onChange={(e) => upd({ date: e.target.value })} />
             </Field>
@@ -215,7 +202,7 @@ export function GaDrawingsTab() {
             </>
           }
         >
-          <div className="grid gap-3 lg:grid-cols-[1fr_auto] lg:items-end">
+          <div className="space-y-2">
             <Field label="Drawing set">
               <select className="field" value={inp.setId} onChange={(e) => upd({ setId: e.target.value })}>
                 <option value="">Automatic – {setLabel(pick.ranked[0].set)}</option>

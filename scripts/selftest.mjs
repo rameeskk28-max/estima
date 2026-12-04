@@ -359,20 +359,23 @@ import { buildDatasheetPdf } from '../src/lib/selector/datasheetPdf.js';
 }
 
 // GA drawings – library pick, title lines and re-titled drawing set
-import { DRAWING_SETS, pickSet, titleLines, buildGaDrawing, defaultGaInputs } from '../src/lib/gaDrawings.js';
+import { DRAWING_SETS, pickSet, titleLines, buildGaDrawing, defaultGaInputs, configWords } from '../src/lib/gaDrawings.js';
 import { existsSync } from 'node:fs';
 {
-  const inp = { ...defaultGaInputs(), app: 'booster', panel: 'vfd', config: '1D+1S', kw: '4', phase: '3', suction: '2', discharge: '2', pv: '60', pumpName: 'TEST 10-4', L: '1300', W: '900', H: '1500', projectName: 'Synthetic' };
+  const inp = { ...defaultGaInputs(), type: 'booster-vfd', config: '1D+1S', kw: '4', phase: '3', suction: '2', discharge: '2', pv: '60', pumpName: 'TEST 10-4', L: '1300', W: '900', H: '1500', projectName: 'Synthetic' };
   const p = pickSet(inp);
   assert(p.set.id === 'bstv-4-3p-60' && p.exact, `GA: exact VFD booster set picked (${p.set.id})`);
-  const p2 = pickSet({ ...inp, app: 'transfer', panel: 'vfd' });
-  assert(p2.set.app === 'transfer' && !p2.exact && p2.notes.length, `GA: transfer + VFD falls back to closest set with a warning (${p2.set.id}: ${p2.notes.join(', ')})`);
+  const p2 = pickSet({ ...inp, type: 'transfer-vfd', config: '2D+1S', kw: '30', suction: '4', discharge: '4' });
+  assert(p2.set.id === 'trfv-30-3p-2d1s-4x4-316' && p2.exact, `GA: 2D+1S transfer with VFD set picked (${p2.set.id})`);
+  const p3 = pickSet({ ...inp, type: 'circulation', config: '2D+1S' });
+  assert(p3.set.type === 'circulation' && !p3.exact && p3.notes.length, `GA: no exact set -> closest with a warning (${p3.set.id}: ${p3.notes.join(', ')})`);
+  assert(configWords('1D+1A+1S') === '1DUTY+1ASSIST+1STANDBY', 'GA: configuration words');
   const t = titleLines({ ...inp, config: '2D+1S' });
   assert(t[0] === 'BOOSTER PUMPSET(2DUTY+1STANDBY) WITH VFD' && t[2] === '2"X2" SS MANIFOLDS WITH 60 LTR P.V', `GA: title lines (${t.join(' | ')})`);
   assert(DRAWING_SETS.every((s) => existsSync(new URL(`../public/${s.file}`, import.meta.url))), 'GA: every library set file is bundled');
   const bytes = await buildGaDrawing(readFileSync(new URL(`../public/${p.set.file}`, import.meta.url)), p.set, inp);
   const d = await PDFDocument.load(bytes);
-  assert(d.getPageCount() === p.set.pages.length, `GA: drawing set has ${d.getPageCount()} pages`);
+  assert(d.getPageCount() === p.set.pages.length && d.getPage(0).getWidth() > d.getPage(0).getHeight(), `GA: drawing set has ${d.getPageCount()} landscape pages`);
   writeFileSync(`${out}/ga-drawing.pdf`, bytes);
 }
 
