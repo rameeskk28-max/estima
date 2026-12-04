@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { FileInput, Library, ClipboardCheck, Upload, LoaderCircle, CheckCircle2, XCircle, Wand2, FileDown, ArrowRight, Plus, Trash2, Search, HardDriveDownload, Cloud, CloudOff, LogIn, LogOut, RefreshCw, KeyRound, HardDriveUpload, Settings2, Package, Building2, ShieldCheck, FileText, BookOpen } from 'lucide-react';
+import { FileInput, Library, ClipboardCheck, Upload, LoaderCircle, CheckCircle2, XCircle, Wand2, FileDown, ArrowRight, Plus, Trash2, Search, HardDriveDownload, Cloud, CloudOff, LogIn, LogOut, RefreshCw, KeyRound, HardDriveUpload, Settings2, Package, Building2, ShieldCheck, FileText } from 'lucide-react';
 import { useStore } from '../../store.jsx';
 import { Card, Field, TextField, SelectField, downloadBytes, safeName } from '../../components/ui.jsx';
 import { FileSlot } from '../../components/FileSlot.jsx';
@@ -433,16 +433,6 @@ export function DocumentLibrary() {
             </div>
           ))}
         </div>
-      </Card>
-
-      <Card title="Franklin Electric general catalogues (Pump Selector)" icon={BookOpen}>
-        <p className="mb-2 text-[11px] text-slate-500">
-          Used by the Pump Selector to pick models for a duty and produce datasheets.{' '}
-          <a href="#/selector" className="text-brand-400 hover:underline">
-            Open Pump Selector
-          </a>
-        </p>
-        <FileSlot slotId="lib-catalogues" label="Attach catalogue PDFs" />
       </Card>
 
       <Card

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Gauge, BookMarked, LoaderCircle, RefreshCw, FileDown, Eye, Award, TriangleAlert, CheckCircle2, UserRound, Filter } from 'lucide-react';
 import { useStore } from '../../store.jsx';
-import { brandLogoBytes } from '../../brand.js';
+import franklinLogoUrl from '../../assets/franklin-logo.png';
 import { Card, Field, NumInput, TextField, downloadBytes, safeName } from '../../components/ui.jsx';
 import { FileSlot } from '../../components/FileSlot.jsx';
 import { CATALOGUE_SLOT, getParsed, putParsed, loadForm, saveForm } from '../../lib/selector/cache.js';
@@ -33,7 +33,7 @@ const DEFAULT_FORM = () => ({
 });
 
 export function SelectorTab() {
-  const { files, project, notify } = useStore();
+  const { files, notify } = useStore();
   const [form, setForm] = useState(() => {
     const s = loadForm();
     const d = DEFAULT_FORM();
@@ -113,13 +113,13 @@ export function SelectorTab() {
       console.warn('drawing render failed', e);
     }
     return buildDatasheetPdf({
-      logo: await brandLogoBytes(),
+      logo: { bytes: new Uint8Array(await (await fetch(franklinLogoUrl)).arrayBuffer()), type: 'image/png' },
       sel: chosen,
       duty: { ...duty, fluid: 'Water' },
       cat,
       customer: form.customer,
       supplier: { editor: form.editor },
-      project: form.project || project.projectName || '',
+      project: form.project || '',
       ref: form.ref,
       drawing,
     });
@@ -151,8 +151,8 @@ export function SelectorTab() {
         <div className="grid gap-4 lg:grid-cols-2">
           <div>
             <p className="mb-2 text-xs text-slate-400">
-              Upload the general catalogues (PDF) once. Models, duty tables, curves (efficiency, NPSH, power), motor data, materials and dimensions are read automatically. The PDFs are kept in the Document Library and
-              synced to the cloud when you are signed in there.
+              Upload the general catalogues (PDF) once. Models, duty tables, curves (efficiency, NPSH, power), motor data, materials and dimensions are read automatically. The PDFs are saved in this browser and synced to
+              the cloud when you are signed in.
             </p>
             <FileSlot slotId={CATALOGUE_SLOT} label="Attach catalogue PDFs" />
           </div>
@@ -308,7 +308,7 @@ export function SelectorTab() {
           <TextField label="Customer – contact" value={form.customer.editor} onChange={(v) => upd({ customer: { ...form.customer, editor: v } })} />
           <TextField label="Customer – phone" value={form.customer.phone} onChange={(v) => upd({ customer: { ...form.customer, phone: v } })} />
           <TextField label="Customer – e-mail" value={form.customer.email} onChange={(v) => upd({ customer: { ...form.customer, email: v } })} />
-          <TextField label="Project" value={form.project} placeholder={project.projectName || ''} onChange={(v) => upd({ project: v })} />
+          <TextField label="Project" value={form.project} onChange={(v) => upd({ project: v })} />
           <TextField label="Selection ref" value={form.ref} onChange={(v) => upd({ ref: v })} />
           <TextField label="Prepared by (Greenland)" value={form.editor} onChange={(v) => upd({ editor: v })} />
           <div className="flex items-end gap-2">

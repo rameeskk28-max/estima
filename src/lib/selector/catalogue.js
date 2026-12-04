@@ -224,7 +224,7 @@ function cropBand(pg, rows) {
   const numRows = lines(inBand).filter((l) => l.items.filter((i) => NUM.test(i.str.trim())).length >= 4);
   if (numRows.length >= 2) {
     const maxX = Math.max(...numRows.flatMap((l) => l.items.filter((i) => NUM.test(i.str.trim())).map((i) => i.x + i.w)));
-    if (maxX < pg.W * 0.55) left = maxX + 10;
+    if (maxX < pg.W * 0.55) left = maxX + 22;
   }
   return { top: Number((band[0] / pg.H).toFixed(3)), bottom: Number((band[1] / pg.H).toFixed(3)), left: Number((left / pg.W).toFixed(3)) };
 }

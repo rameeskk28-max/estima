@@ -37,6 +37,7 @@ export const SUPPLIER = {
 export async function buildDatasheetPdf(o) {
   const doc = await PDFDocument.create();
   const f = await loadFonts(doc);
+  const sans = await loadFonts(doc, 'sans');
   let logo = null;
   try {
     const lb = o.logo;
@@ -48,6 +49,7 @@ export async function buildDatasheetPdf(o) {
   const fluid = { name: o.duty.fluid || 'Water', temp: Number(o.duty.temp ?? 20), ...water(Number(o.duty.temp ?? 20)) };
   const ctx = {
     f,
+    sans,
     logo,
     model: m.name,
     customer: o.customer || {},
@@ -73,57 +75,55 @@ export async function buildDatasheetPdf(o) {
 function frame(doc, ctx, title, pageNo, size = A4) {
   const page = doc.addPage(size);
   const [PW, PH] = size;
-  const L = 30;
-  const R = PW - 30;
-  const { f } = ctx;
-  // header row
-  const top = PH - 26;
-  const hh = 44;
-  const logoW = 150;
-  const revW = 95;
-  const pgW = 50;
-  rect(page, L, top - hh, R - L, hh, { stroke: LINE, width: 0.7 });
-  vline(page, L + logoW, top, top - hh, LINE, 0.7);
-  vline(page, R - pgW - revW, top, top - hh, LINE, 0.7);
-  vline(page, R - pgW, top, top - hh, LINE, 0.7);
-  if (ctx.logo) {
-    const sc = Math.min((hh - 10) / ctx.logo.height, (logoW - 14) / ctx.logo.width);
-    page.drawImage(ctx.logo, { x: L + (logoW - ctx.logo.width * sc) / 2, y: top - hh / 2 - (ctx.logo.height * sc) / 2, width: ctx.logo.width * sc, height: ctx.logo.height * sc });
-  }
-  const cx = (L + logoW + R - pgW - revW) / 2;
-  drawText(page, title, { x: cx, y: top - 18, size: 13, font: f.bold, align: 'center' });
-  drawText(page, ctx.model, { x: cx, y: top - 33, size: 10.5, font: f.reg, align: 'center', maxWidth: R - pgW - revW - L - logoW - 10 });
-  drawText(page, 'Revision number', { x: R - pgW - revW + 4, y: top - 10, size: 7.5, font: f.reg, color: C.muted });
-  drawText(page, ctx.rev, { x: R - pgW - revW + 4, y: top - 26, size: 9, font: f.reg });
-  drawText(page, 'Page', { x: R - pgW + 4, y: top - 10, size: 7.5, font: f.reg, color: C.muted });
-  drawText(page, String(pageNo), { x: R - pgW + 4, y: top - 26, size: 11, font: f.bold });
-
+  // Header geometry measured from the Franklin Electric / Spaix datasheet (A4 portrait, pt).
+  const L = 53.9;
+  const R = PW - 31.2;
+  const sx = (x) => L + ((x - 53.9) * (R - L)) / 510.2; // portrait x → this page
+  const Y = (yTop) => PH - yTop; // distance from the top → pdf-lib y
+  const { sans } = ctx;
+  const T = 0.5;
+  const K = rgb(0, 0, 0);
+  const line = (x1, y1, x2, y2) => page.drawLine({ start: { x: x1, y: Y(y1) }, end: { x: x2, y: Y(y2) }, thickness: T, color: K });
+  // frame lines
+  line(L, 28.6, R, 28.6);
+  line(L, 28.6, L, 142);
+  line(R, 28.6, R, 142);
+  line(sx(172.9), 28.6, sx(172.9), 142);
+  line(sx(428), 28.6, sx(428), 68.3);
+  line(sx(524.4), 28.6, sx(524.4), 68.3);
+  line(sx(172.9), 68.3, R, 68.3);
+  line(L, 82.5, R, 82.5);
+  line(sx(368.5), 68.3, sx(368.5), 142);
+  line(L, 142, R, 142);
+  // logo
+  if (ctx.logo) page.drawImage(ctx.logo, { x: sx(55.67), y: PH - 841.89 + 773.4, width: 116.14, height: 25.54 });
+  // title + model, centred between the logo and revision cells
+  const cx = (sx(172.9) + sx(428)) / 2;
+  drawText(page, title, { x: cx, y: Y(841.89 - 797.57), size: 10, font: sans.bold, align: 'center', color: K });
+  drawText(page, ctx.model, { x: cx, y: Y(841.89 - 781.97), size: 10, font: sans.reg, align: 'center', color: K, maxWidth: sx(428) - sx(172.9) - 8 });
+  drawText(page, 'Revision number', { x: sx(430.87), y: Y(841.89 - 805.32), size: 7, font: sans.reg, color: K });
+  if (ctx.rev) drawText(page, ctx.rev, { x: sx(430.87), y: Y(841.89 - 795.97), size: 7, font: sans.reg, color: K });
+  drawText(page, 'Page', { x: sx(527.24), y: Y(841.89 - 805.32), size: 7, font: sans.reg, color: K });
+  drawText(page, String(pageNo), { x: sx(527.24), y: Y(841.89 - 795.97), size: 7, font: sans.reg, color: K });
   // customer / supplier
-  const labW = 82;
-  const rowH = 10.2;
+  drawText(page, 'Customer', { x: sx(175.75), y: Y(841.89 - 764.36), size: 7, font: sans.reg, color: K });
+  drawText(page, 'Supplier', { x: sx(371.34), y: Y(841.89 - 764.36), size: 7, font: sans.bold, color: K });
   const fields = [
-    ['Company name', 'company'],
-    ['Dept.', 'dept'],
-    ['Editor', 'editor'],
-    ['Phone number', 'phone'],
-    ['Fax no.', 'fax'],
-    ['E-mail', 'email'],
+    ['Company name', 'company', 751.46],
+    ['Dept.', 'dept', 742.11],
+    ['Editor', 'editor', 732.89],
+    ['Phone number', 'phone', 722.97],
+    ['Fax no.', 'fax', 713.05],
+    ['E-mail', 'email', 703.13],
   ];
-  const by = top - hh;
-  const bh = 12 + rowH * fields.length + 3;
-  const colW = (R - L - labW) / 2;
-  rect(page, L, by - bh, R - L, bh, { stroke: LINE, width: 0.7 });
-  vline(page, L + labW, by, by - bh, LINE, 0.6);
-  vline(page, L + labW + colW, by, by - bh, LINE, 0.6);
-  hline(page, L + labW, R, by - 12, LINE, 0.6);
-  drawText(page, 'Customer', { x: L + labW + 4, y: by - 9, size: 8, font: f.reg });
-  drawText(page, 'Supplier', { x: L + labW + colW + 4, y: by - 9, size: 8, font: f.bold });
-  fields.forEach(([lab, k], i) => {
-    const y = by - 12 - rowH * (i + 1) + 2.8;
-    drawText(page, lab, { x: L + 3, y, size: 7.8, font: f.reg });
-    drawText(page, ctx.customer[k] || '', { x: L + labW + 4, y, size: 8, font: f.reg, maxWidth: colW - 8 });
-    drawText(page, ctx.supplier[k] || '', { x: L + labW + colW + 4, y, size: 8, font: k === 'company' ? f.bold : f.reg, maxWidth: colW - 8 });
-  });
+  for (const [lab, k, by] of fields) {
+    const y = Y(841.89 - by);
+    drawText(page, lab, { x: sx(56.69), y, size: 7, font: sans.reg, color: K });
+    drawText(page, ctx.customer[k] || '', { x: sx(175.75), y, size: 7, font: sans.reg, color: K, maxWidth: sx(365.7) - sx(175.75) });
+    drawText(page, ctx.supplier[k] || '', { x: sx(371.34), y, size: 7, font: sans.reg, color: K, maxWidth: R - 3 - sx(371.34) });
+  }
+  const f = ctx.f;
+  const by = Y(142);
 
   // footer bar
   const fy = 18;
@@ -144,7 +144,7 @@ function frame(doc, ctx, title, pageNo, size = A4) {
     drawText(page, val || '', { x: x + 4, y: fy + 5, size: 8.2, font: f.bold, color: C.white, maxWidth: cw - 8 });
     x += cw;
   });
-  return { page, L, R, PW, PH, y: by - bh - 6, bottom: fy + fh + 8 };
+  return { page, L, R, PW, PH, y: by - 8, bottom: fy + fh + 8 };
 }
 
 /** Centered grey section bar (sample style). */
