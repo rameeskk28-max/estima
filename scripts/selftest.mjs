@@ -335,5 +335,28 @@ import { parseQuote as readQuote } from '../src/lib/quote/parse.js';
   );
 }
 
+// Pump selector – synthetic catalogue: selection, ranking, duty values, 3-page datasheet
+import { selectPumps, interp, operatingPoint } from '../src/lib/selector/select.js';
+import { buildDatasheetPdf } from '../src/lib/selector/datasheetPdf.js';
+{
+  const mk = (name, kw, h0, range) => ({
+    id: name, name, phase: 3, kw, range, current: kw * 2, rpm: 2900, motorEff: 85,
+    pts: [0, 2, 4, 6, 8, 10].map((q) => [q, h0 - 0.25 * q * q]),
+    eff: [[1, 20], [3, 45], [5, 58], [7, 62], [9, 55]], power: [], npsh: [[1, 1], [5, 1.5], [9, 3]],
+    dims: { DNA: 40, DNM: 32, L: 500 }, materials: [{ ref: '1', part: 'Impeller', material: 'AISI 304' }], dimsPage: 3,
+  });
+  const cat = { id: 'c1', series: 'TST', type: 'SYNTHETIC MULTISTAGE PUMPS', freq: 50, models: [mk('TST 5/4', 1.1, 40, [2, 9]), mk('TST 5/6', 1.5, 60, [2, 9]), mk('TST 5/3', 0.75, 30, [2, 9])] };
+  const r = selectPumps([cat], { flow: 6, head: 25, phase: 3 });
+  assert(r.length === 2 && r[0].model.name === 'TST 5/4' && Math.abs(r[0].hq - 31) < 1e-6, `selector ranks smallest motor meeting the duty first (${r.map((x) => x.model.name).join(', ')})`);
+  assert(!selectPumps([cat], { flow: 9.5, head: 10 }).length, 'selector respects the application range');
+  const op = operatingPoint(cat.models[0], 6, 25);
+  assert(op.q > 6 && Math.abs(op.h - 25 * (op.q / 6) ** 2) < 0.01 && Math.abs(interp(cat.models[0].pts, op.q) - op.h) < 0.05, `operating point on pump & system curve (${op.q.toFixed(2)} m³/h)`);
+  assert(r[0].eff > 50 && r[0].p2 > 0 && r[0].npsh > 1, `duty values from curves (eta ${r[0].eff.toFixed(1)} %, P2 ${r[0].p2.toFixed(2)} kW)`);
+  const ds = await buildDatasheetPdf({ sel: r[0], duty: { flow: 6, head: 25 }, cat, customer: { company: 'Test Co' }, project: 'Synthetic', ref: 'T-1' });
+  const dd = await PDFDocument.load(ds);
+  assert(dd.getPageCount() === 3 && dd.getPage(2).getWidth() > dd.getPage(2).getHeight(), 'datasheet: 3 pages, dimensions page landscape');
+  writeFileSync(`${out}/selector-datasheet.pdf`, ds);
+}
+
 if (failures) { console.error(`${failures} failure(s)`); process.exit(1); }
 console.log('All self-tests passed.');

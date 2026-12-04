@@ -75,6 +75,16 @@ export const FOLDERS = [
     items: [{ label: 'Comments, replies & status', route: 'replies' }, { label: 'Annexures & previous submittal', route: 'replies' }, { label: 'Combined A4 reply PDF', route: 'replies' }],
   },
   {
+    key: 'selector',
+    route: 'selector',
+    label: 'Pump Selector',
+    nav: 'Selector',
+    icon: Gauge,
+    tone: 'navy',
+    desc: 'Franklin Electric pump selection – enter flow and head, the right model is picked from the uploaded catalogues and a 3-page datasheet is produced.',
+    items: [{ label: 'Upload general catalogues', route: 'selector' }, { label: 'Ranked models for the duty', route: 'selector' }, { label: 'Datasheet with curves', route: 'selector' }],
+  },
+  {
     key: 'orders',
     route: 'orders',
     label: 'Order Processing',

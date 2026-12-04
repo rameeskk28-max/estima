@@ -1,6 +1,6 @@
 // One map of every page, grouped in workflow order: Design → Submittal → Replies.
 // Used by the top menu, the mobile menu, the search (Ctrl+K) and the home page.
-import { ArrowUpDown, Waves, TableProperties, BookOpen, Package, MessageSquareReply, FileInput, ClipboardCheck, Library, Calculator, FolderOpen, ClipboardList } from 'lucide-react';
+import { Gauge, ArrowUpDown, Waves, TableProperties, BookOpen, Package, MessageSquareReply, FileInput, ClipboardCheck, Library, Calculator, FolderOpen, ClipboardList } from 'lucide-react';
 import { CALC_ITEMS } from './modules/home/items.js';
 import { TOOL_ITEMS } from './modules/tools/ToolsTab.jsx';
 
@@ -44,6 +44,15 @@ export const NAV = [
       },
       { title: 'Compile', items: [{ key: 'submittal', label: 'Submittal Package', icon: Package, desc: 'Project header, index, uploads → one A4 PDF', route: 'submittal', keys: 'compile index cover toc compress' }] },
     ],
+  },
+  {
+    key: 'selector',
+    label: 'Selector',
+    icon: Gauge,
+    desc: 'Franklin Electric pump selection from the catalogues → datasheet',
+    folders: ['selector'],
+    route: 'selector',
+    sections: [{ title: 'Franklin Electric', items: [{ key: 'selector', label: 'Pump Selector', icon: Gauge, desc: 'Flow & head → best catalogue model → 3-page datasheet', route: 'selector', keys: 'franklin electric catalogue datasheet select model duty curve fn em evr' }] }],
   },
   {
     key: 'orders',
