@@ -259,7 +259,7 @@ function StudiedTable({ studied }) {
 
 /* ---------- main tab ---------- */
 export function DrawingStudyTab() {
-  const { notify, project } = useStore();
+  const { notify } = useStore();
   const [st, setSt] = useState(loadState);
   const doc = st.doc;
   const [pages, setPages] = useState(null);
@@ -291,7 +291,6 @@ export function DrawingStudyTab() {
     try {
       const { studyDrawing } = await import('../../lib/study/ingest.js');
       const r = await studyDrawing(file, { rotation: st.rotation, onProgress: (msg, frac) => setBusy({ msg, frac }) });
-      if (!r.doc.meta.project.value && project?.projectName) r.doc.meta.project = field(project.projectName, 100, 'current project', false);
       setSt((s) => ({ ...s, doc: finalize(r.doc) }));
       setPages(r.pages);
       setView('review');
@@ -324,7 +323,6 @@ export function DrawingStudyTab() {
   const startBlank = () => {
     const d = emptyStudy();
     d.source = { name: 'Manual entry', kind: 'manual', pages: 0, studied: [] };
-    if (project?.projectName) d.meta.project = field(project.projectName, 100, 'current project', false);
     setDoc(d);
     setPages(null);
     setView('review');

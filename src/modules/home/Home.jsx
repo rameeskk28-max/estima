@@ -61,8 +61,8 @@ export const FOLDERS = [
     nav: 'Drawings',
     icon: DraftingCompass,
     tone: 'navy',
-    desc: 'Standard Greenland drawing sets – general arrangement, panel layout and wiring – picked by application, panel and configuration, with your project title block, header sizes and dimensions.',
-    items: [{ label: 'Booster / transfer / sump sets', route: 'drawings' }, { label: 'Project title block & sizes', route: 'drawings' }, { label: 'Download or add to submittal', route: 'drawings' }],
+    desc: 'Standard Greenland drawing sets – general arrangement, panel layout and wiring – picked by application, pump type (horizontal / vertical multistage) and configuration – other numbers of pumps built from the marked pump unit – with your title block, header sizes and dimensions.',
+    items: [{ label: 'Booster / transfer / sump sets', route: 'drawings' }, { label: 'Project title block & sizes', route: 'drawings' }, { label: 'Add your own drawing sets', route: 'drawings' }],
   },
   {
     key: 'study',

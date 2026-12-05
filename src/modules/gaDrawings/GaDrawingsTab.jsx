@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { DraftingCompass, FileDown, PackagePlus, TriangleAlert, CheckCircle2, LoaderCircle, Ruler, FolderKanban, Layers, RotateCcw, ExternalLink } from 'lucide-react';
+import { DraftingCompass, FileDown, TriangleAlert, CheckCircle2, LoaderCircle, Ruler, FolderKanban, Layers, RotateCcw, ExternalLink, Plus, Pencil, Trash2, Library, Copy } from 'lucide-react';
 import { useStore } from '../../store.jsx';
 import { Card, Field, TextField, downloadBytes, safeName } from '../../components/ui.jsx';
-import { TYPES, CONFIGS, KW_OPTIONS, SIZE_OPTIONS, PV_OPTIONS, MATERIALS, QTY_OPTIONS, DRAWING_SETS, PAGE_LABEL, defaultGaInputs, migrateGaInputs, pickSet, setLabel, titleLines, buildGaDrawing, gaFileName } from '../../lib/gaDrawings.js';
+import { TYPES, PUMP_TYPES, CONFIGS, KW_OPTIONS, SIZE_OPTIONS, PV_OPTIONS, MATERIALS, QTY_OPTIONS, DRAWING_SETS, PAGE_LABEL, defaultGaInputs, migrateGaInputs, pickSet, setLabel, titleLines, buildGaDrawing, gaFileName, pumpCount, canCompose } from '../../lib/gaDrawings.js';
+import { SetEditor } from './SetEditor.jsx';
 
 const KEY = 'gl-ga-drawings-v1';
-const GA_ENTRY_TITLE = 'GENERAL ARRANGEMENT & WIRING DRAWINGS';
+const slotOf = (id) => `lib-ga-${id}`;
 
 const load = () => {
   try {
@@ -17,6 +18,7 @@ const load = () => {
 
 const cache = new Map();
 async function setBytes(set) {
+  if (set.bytes) return set.bytes;
   if (!cache.has(set.id)) {
     const res = await fetch(`${import.meta.env.BASE_URL}${set.file}`);
     if (!res.ok) throw new Error(`Drawing ${set.id} could not be loaded (${res.status})`);
@@ -44,11 +46,19 @@ function Pick({ label, value, onChange, options, empty = 'Select…', fmt = (v) 
 }
 
 export function GaDrawingsTab() {
-  const { project, entries, setEntries, addFiles, files, notify, uid } = useStore();
-  const [inp, setInp] = useState(() => {
-    const s = load();
-    return { ...s, pv: s.pv, projectName: s.projectName || project.projectName || '', client: s.client || project.client || '' };
-  });
+  const { library, setLibrarySettings, addFiles, removeFile, files, notify, uid } = useStore();
+  const [inp, setInp] = useState(load);
+  const custom = library.settings.gaSets || [];
+  const overrides = library.settings.gaOverrides || {};
+  // library sets (with parts marked on this site) + uploaded sets (PDF in the cloud-synced library slot)
+  const sets = useMemo(
+    () => [
+      ...DRAWING_SETS.map((s) => (overrides[s.id] ? { ...s, ...overrides[s.id] } : s)),
+      ...custom.map((c) => ({ ...c, custom: true, bytes: files[slotOf(c.id)]?.[0]?.bytes || null })).filter((c) => c.bytes),
+    ],
+    [custom, overrides, files], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const [editor, setEditor] = useState(null); // {initial, bytes, library}
   const upd = (patch) => setInp((f) => ({ ...f, ...patch }));
   useEffect(() => {
     try {
@@ -58,7 +68,7 @@ export function GaDrawingsTab() {
     }
   }, [inp]);
 
-  const pick = useMemo(() => pickSet(inp), [inp]);
+  const pick = useMemo(() => pickSet(inp, sets), [inp, sets]);
   const set = pick.set;
   const lines = titleLines(inp);
   const hasPv = TYPES[inp.type]?.family === 'booster';
@@ -104,23 +114,32 @@ export function GaDrawingsTab() {
     }
   };
 
-  const addToSubmittal = async () => {
-    try {
-      const bytes = await build();
-      let entry = entries.find((e) => e.gaDrawings);
-      if (!entry) {
-        entry = { id: uid(), title: GA_ENTRY_TITLE, kind: 'upload', include: true, gaDrawings: true };
-        // after the last technical-literature section, else before previous approvals, else at the end
-        const lastTech = entries.map((e) => e.kind).lastIndexOf('technical');
-        const at = lastTech >= 0 ? lastTech + 1 : entries.length;
-        setEntries((l) => [...l.slice(0, at), entry, ...l.slice(at)]);
-      }
-      const same = (files[entry.id] || []).some((f) => f.name === fileName);
-      await addFiles(entry.id, [{ name: same ? fileName.replace(/\.pdf$/, `_${(files[entry.id] || []).length + 1}.pdf`) : fileName, size: bytes.length, pages: set.pages.length, bytes }]);
-      notify(`Added to the submittal – section "${entry.title}"`);
-    } catch (e) {
-      notify(e.message || 'Could not add to the submittal', 'bad');
+  const composed = pumpCount(inp.config) !== pumpCount(set.config) && canCompose(set);
+
+  /** Save an uploaded set (new or edited) or the parts marked on a library set. */
+  const saveSet = async (meta, bytes) => {
+    if (editor?.library) {
+      const { legend, parts } = meta;
+      setLibrarySettings({ gaOverrides: { ...overrides, [editor.initial.id]: { legend, parts } } });
+      notify('Marked parts saved for this library set');
+      return;
     }
+    const id = editor?.initial?.id || `u-${uid()}`;
+    const { bytes: _b, custom: _c, file: _f, ...rec } = { ...meta, id }; // eslint-disable-line no-unused-vars
+    const old = files[slotOf(id)] || [];
+    if (!editor?.initial?.id || bytes !== editor.bytes) {
+      for (const f of old) await removeFile(slotOf(id), f.id);
+      await addFiles(slotOf(id), [{ name: `${rec.name || id}.pdf`, size: bytes.length, pages: rec.pages.length, bytes }]);
+    }
+    setLibrarySettings({ gaSets: [...custom.filter((c) => c.id !== id), rec] });
+    upd({ setId: id });
+    notify(`Drawing set "${rec.name}" saved`);
+  };
+  const deleteSet = async (c) => {
+    if (!confirm(`Delete the drawing set "${c.name}"?`)) return;
+    for (const f of files[slotOf(c.id)] || []) await removeFile(slotOf(c.id), f.id);
+    setLibrarySettings({ gaSets: custom.filter((x) => x.id !== c.id) });
+    if (inp.setId === c.id) upd({ setId: '' });
   };
 
   const typeOptions = Object.entries(TYPES).map(([value, t]) => ({ value, label: t.label }));
@@ -132,6 +151,7 @@ export function GaDrawingsTab() {
         <Card title="Pump set" icon={Layers}>
           <div className="grid gap-3 sm:grid-cols-2">
             <Pick label="Application" value={inp.type} onChange={(v) => upd({ type: v, setId: '' })} options={typeOptions} empty={null} className="sm:col-span-2" />
+            <Pick label="Pump type" value={inp.pumpType} onChange={(v) => upd({ pumpType: v, setId: '' })} options={Object.entries(PUMP_TYPES).map(([value, label]) => ({ value, label }))} empty="Any" />
             <Pick label="Configuration" value={inp.config} onChange={(v) => upd({ config: v, setId: '' })} options={CONFIGS} empty={null} />
             <TextField label="Pump name / model" value={inp.pumpName} onChange={(v) => upd({ pumpName: v })} placeholder="e.g. EVMS 10-6" />
             <Pick label="Motor rating" value={inp.kw} onChange={(v) => upd({ kw: v })} options={KW_OPTIONS} fmt={(v) => `${v} kW`} />
@@ -193,9 +213,6 @@ export function GaDrawingsTab() {
           icon={DraftingCompass}
           actions={
             <>
-              <button className="btn-ghost text-xs" onClick={addToSubmittal}>
-                <PackagePlus size={14} /> Add to Submittal
-              </button>
               <button className="btn-primary text-xs" onClick={download}>
                 <FileDown size={14} /> Download PDF
               </button>
@@ -206,8 +223,9 @@ export function GaDrawingsTab() {
             <Field label="Drawing set">
               <select className="field" value={inp.setId} onChange={(e) => upd({ setId: e.target.value })}>
                 <option value="">Automatic – {setLabel(pick.ranked[0].set)}</option>
-                {DRAWING_SETS.map((s) => (
+                {sets.map((s) => (
                   <option key={s.id} value={s.id}>
+                    {s.custom ? `★ ${s.name} – ` : ''}
                     {setLabel(s)}
                   </option>
                 ))}
@@ -221,6 +239,14 @@ export function GaDrawingsTab() {
               ))}
             </div>
           </div>
+          {composed && (
+            <p className="mt-3 flex items-start gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-xs text-sky-200">
+              <Copy size={14} className="mt-0.5 shrink-0" />
+              <span>
+                GA sheet built from library parts: the {pumpCount(set.config)}-pump drawing ({set.config}) is redrawn with {pumpCount(inp.config)} pumps using the same pump unit. Panel and wiring sheets still show {pumpCount(set.config)} pumps – check them before issuing.
+              </span>
+            </p>
+          )}
           {pick.exact ? (
             <p className="mt-3 flex items-center gap-1.5 text-xs text-emerald-300">
               <CheckCircle2 size={14} /> Library drawing matches the application, panel and configuration. Title block, legend sizes and dimensions are updated from your inputs.
@@ -234,6 +260,43 @@ export function GaDrawingsTab() {
             </p>
           )}
           {err && <p className="mt-2 text-xs text-red-300">{err}</p>}
+        </Card>
+
+        <Card
+          title={`Drawing library (${DRAWING_SETS.length} standard + ${custom.length} added)`}
+          icon={Library}
+          actions={
+            <button className="btn-primary text-xs" onClick={() => setEditor({ initial: null, bytes: null })}>
+              <Plus size={14} /> Add drawing set
+            </button>
+          }
+        >
+          <p className="text-[11px] text-slate-400">
+            Add your own GA / wiring drawing sets (Greenland title block) for more configurations – they are matched like the standard sets and synced to the cloud when signed in. Mark the pump unit on a drawing and other numbers of pumps are built from it.
+          </p>
+          {custom.length > 0 && (
+            <div className="mt-3 divide-y divide-line rounded-xl border border-line">
+              {custom.map((c) => (
+                <div key={c.id} className="flex items-center gap-2 px-3 py-2 text-xs">
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate font-semibold text-slate-100">{c.name}</div>
+                    <div className="truncate text-slate-500">{setLabel(c)}{!files[slotOf(c.id)]?.length ? ' · PDF not on this computer yet' : ''}</div>
+                  </div>
+                  <button className="btn-ghost !p-1" title="Edit" onClick={() => setEditor({ initial: c, bytes: files[slotOf(c.id)]?.[0]?.bytes || null })}>
+                    <Pencil size={14} />
+                  </button>
+                  <button className="btn-ghost !p-1 hover:!text-red-400" title="Delete" onClick={() => deleteSet(c)}>
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          {!set.custom && set.pages.includes('ga') && (
+            <button className="btn-ghost mt-2 text-xs" onClick={async () => setEditor({ initial: set, bytes: await setBytes(set), library: true })}>
+              <Pencil size={13} /> Mark parts on the selected standard set{canCompose(set) ? ' (marked)' : ''}
+            </button>
+          )}
         </Card>
 
         <Card
@@ -257,6 +320,7 @@ export function GaDrawingsTab() {
           )}
         </Card>
       </div>
+      {editor && <SetEditor open onClose={() => setEditor(null)} initial={editor.initial} bytes={editor.bytes} library={editor.library} onSave={saveSet} />}
     </div>
   );
 }

@@ -359,7 +359,7 @@ import { buildDatasheetPdf } from '../src/lib/selector/datasheetPdf.js';
 }
 
 // GA drawings – library pick, title lines and re-titled drawing set
-import { DRAWING_SETS, pickSet, titleLines, buildGaDrawing, defaultGaInputs, configWords } from '../src/lib/gaDrawings.js';
+import { DRAWING_SETS, pickSet, titleLines, buildGaDrawing, defaultGaInputs, configWords, PUMP_TYPES, canCompose, pumpCount, unitBands } from '../src/lib/gaDrawings.js';
 import { existsSync } from 'node:fs';
 {
   const inp = { ...defaultGaInputs(), type: 'booster-vfd', config: '1D+1S', kw: '4', phase: '3', suction: '2', discharge: '2', pv: '60', pumpName: 'TEST 10-4', L: '1300', W: '900', H: '1500', projectName: 'Synthetic' };
@@ -377,6 +377,22 @@ import { existsSync } from 'node:fs';
   const d = await PDFDocument.load(bytes);
   assert(d.getPageCount() === p.set.pages.length && d.getPage(0).getWidth() > d.getPage(0).getHeight(), `GA: drawing set has ${d.getPageCount()} landscape pages`);
   writeFileSync(`${out}/ga-drawing.pdf`, bytes);
+
+  // pump type + drawings built from library parts
+  assert(DRAWING_SETS.every((s) => PUMP_TYPES[s.pumpType]), 'GA: every library set has a pump type');
+  const pv = pickSet({ ...inp, type: 'transfer-vfd', pumpType: 'vertical-ms', config: '3D+1S', kw: '30', suction: '4', discharge: '4' });
+  assert(pv.set.id === 'trfv-30-3p-2d1s-4x4-316' && pv.exact && canCompose(pv.set), `GA: 3D+1S vertical transfer built from the 2D+1S set (${pv.set.id})`);
+  const ph = pickSet({ ...inp, type: 'booster-ivfd', pumpType: 'vertical-ms', config: '1D+1A+1S', kw: '1.5', suction: '2', discharge: '2' });
+  assert(ph.set.pumpType === 'vertical-ms', `GA: pump type preferred over the panel variant (${ph.set.id})`);
+  const pc = pickSet({ ...inp, type: 'circulation', pumpType: 'vertical-ms', config: '1D+1S' });
+  assert(pc.set.type === 'circulation' && pc.notes.some((n) => /horizontal multistage/.test(n)), `GA: pump type mismatch is flagged (${pc.notes.join(', ')})`);
+  for (const [cfg, n] of [['3D+1S', 4], ['1D+1S', 2]]) {
+    const b2 = await buildGaDrawing(readFileSync(new URL(`../public/${pv.set.file}`, import.meta.url)), pv.set, { ...inp, type: 'transfer-vfd', config: cfg });
+    const d2 = await PDFDocument.load(b2);
+    assert(d2.getPageCount() === pv.set.pages.length && pumpCount(cfg) === n, `GA: ${cfg} drawing composed from parts (${d2.getPageCount()} pages)`);
+    if (cfg === '3D+1S') writeFileSync(`${out}/ga-drawing-composed.pdf`, b2);
+  }
+  assert(unitBands({ area: [0, 0, 10, 10], unit: [2, 5] })[0].join() === '2,0,5,10', 'GA: legacy single pump window -> one band');
 }
 
 // Drawing Study – extraction on the OCR fixtures of the bundled sample drawings (scripts/study-samples.mjs --fixtures)
