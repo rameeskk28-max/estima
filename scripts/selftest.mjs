@@ -359,7 +359,7 @@ import { buildDatasheetPdf } from '../src/lib/selector/datasheetPdf.js';
 }
 
 // GA drawings – library pick, title lines and re-titled drawing set
-import { DRAWING_SETS, pickSet, titleLines, buildGaDrawing, defaultGaInputs, configWords, PUMP_TYPES, canCompose, pumpCount, unitBands } from '../src/lib/gaDrawings.js';
+import { DRAWING_SETS, pickSet, titleLines, buildGaDrawing, defaultGaInputs, configWords, PUMP_TYPES, canCompose, pumpCount, unitBands, planSheets, panelKind } from '../src/lib/gaDrawings.js';
 import { existsSync } from 'node:fs';
 {
   const inp = { ...defaultGaInputs(), type: 'booster-vfd', config: '1D+1S', kw: '4', phase: '3', suction: '2', discharge: '2', pv: '60', pumpName: 'TEST 10-4', L: '1300', W: '900', H: '1500', projectName: 'Synthetic' };
@@ -393,6 +393,16 @@ import { existsSync } from 'node:fs';
     if (cfg === '3D+1S') writeFileSync(`${out}/ga-drawing-composed.pdf`, b2);
   }
   assert(unitBands({ area: [0, 0, 10, 10], unit: [2, 5] })[0].join() === '2,0,5,10', 'GA: legacy single pump window -> one band');
+  // sheets assembled per input: GA by pump type / arrangement, panel sheets by panel kind
+  const pl = planSheets({ ...inp, type: 'booster-vfd', pumpType: 'horizontal-ms', config: '2D+1S', kw: '3', pv: '500' });
+  assert(pl.ga.set.pumpType === 'horizontal-ms' && pl.ga.exact && panelKind(pl.panel.set.type) === 'vfd', `GA: horizontal GA (${pl.ga.set.id}) + VFD panel sheets (${pl.panel.set.id})`);
+  const pb = await buildGaDrawing(readFileSync(new URL(`../public/${pl.ga.set.file}`, import.meta.url)), pl.ga.set, { ...inp, type: 'booster-vfd', config: '2D+1S', pv: '500' }, { set: pl.panel.set, bytes: readFileSync(new URL(`../public/${pl.panel.set.file}`, import.meta.url)) });
+  const pd = await PDFDocument.load(pb);
+  const wantPages = 1 + pl.panel.set.pages.filter((k) => k !== 'ga').length;
+  assert(pd.getPageCount() === wantPages, `GA: assembled set has ${pd.getPageCount()} sheets (GA + ${wantPages - 1} panel sheets)`);
+  writeFileSync(`${out}/ga-drawing-assembled.pdf`, pb);
+  const ps = planSheets({ ...inp, type: 'booster', pumpType: 'horizontal-ms', config: '1D+1S', kw: '0.75', phase: '1', pv: '24' });
+  assert(ps.ga.set.pv <= 35 && ps.panel.set.id === ps.ga.set.id, `GA: small vessel -> header-mounted vessel drawing, own panel sheets (${ps.ga.set.id})`);
 }
 
 // Drawing Study – extraction on the OCR fixtures of the bundled sample drawings (scripts/study-samples.mjs --fixtures)

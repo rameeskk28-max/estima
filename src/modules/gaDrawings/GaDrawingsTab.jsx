@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { DraftingCompass, FileDown, TriangleAlert, CheckCircle2, LoaderCircle, Ruler, FolderKanban, Layers, RotateCcw, ExternalLink, Plus, Pencil, Trash2, Library, Copy } from 'lucide-react';
 import { useStore } from '../../store.jsx';
 import { Card, Field, TextField, downloadBytes, safeName } from '../../components/ui.jsx';
-import { TYPES, PUMP_TYPES, CONFIGS, KW_OPTIONS, SIZE_OPTIONS, PV_OPTIONS, MATERIALS, QTY_OPTIONS, DRAWING_SETS, PAGE_LABEL, defaultGaInputs, migrateGaInputs, pickSet, setLabel, titleLines, buildGaDrawing, gaFileName, pumpCount, canCompose } from '../../lib/gaDrawings.js';
+import { TYPES, PUMP_TYPES, CONFIGS, KW_OPTIONS, SIZE_OPTIONS, PV_OPTIONS, MATERIALS, QTY_OPTIONS, DRAWING_SETS, PAGE_LABEL, defaultGaInputs, migrateGaInputs, planSheets, setLabel, titleLines, buildGaDrawing, gaFileName, pumpCount, canCompose, PANEL_KINDS, panelKind } from '../../lib/gaDrawings.js';
 import { SetEditor } from './SetEditor.jsx';
 
 const KEY = 'gl-ga-drawings-v1';
@@ -68,8 +68,17 @@ export function GaDrawingsTab() {
     }
   }, [inp]);
 
-  const pick = useMemo(() => pickSet(inp, sets), [inp, sets]);
+  const plan = useMemo(() => planSheets(inp, sets), [inp, sets]);
+  const pick = plan.ga;
   const set = pick.set;
+  const pnl = plan.panel; // where the panel / wiring sheets come from
+  const swapPanel = !!pnl && pnl.set.id !== set.id;
+  const sheetList = [
+    ...set.pages.map((k) => ({ k, from: set })).filter((x) => !swapPanel || x.k === 'ga'),
+    ...(swapPanel ? pnl.set.pages.filter((k) => k !== 'ga').map((k) => ({ k, from: pnl.set })) : []),
+  ];
+  const notes = [...pick.notes, ...(pnl ? pnl.notes : [])];
+  const build = async () => buildGaDrawing(await setBytes(set), set, inp, swapPanel ? { set: pnl.set, bytes: await setBytes(pnl.set) } : null);
   const lines = titleLines(inp);
   const hasPv = TYPES[inp.type]?.family === 'booster';
 
@@ -83,7 +92,7 @@ export function GaDrawingsTab() {
     const t = setTimeout(async () => {
       setBusy(true);
       try {
-        const bytes = await buildGaDrawing(await setBytes(set), set, inp);
+        const bytes = await build();
         if (stop) return;
         if (urlRef.current) URL.revokeObjectURL(urlRef.current);
         urlRef.current = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
@@ -100,10 +109,10 @@ export function GaDrawingsTab() {
       stop = true;
       clearTimeout(t);
     };
-  }, [inp, set]);
+  }, [inp, set, pnl?.set]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => urlRef.current && URL.revokeObjectURL(urlRef.current), []);
 
-  const build = async () => buildGaDrawing(await setBytes(set), set, inp);
+
   const fileName = `${safeName(gaFileName(inp))}.pdf`;
 
   const download = async () => {
@@ -150,7 +159,7 @@ export function GaDrawingsTab() {
       <div className="space-y-5">
         <Card title="Pump set" icon={Layers}>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Pick label="Application" value={inp.type} onChange={(v) => upd({ type: v, setId: '' })} options={typeOptions} empty={null} className="sm:col-span-2" />
+            <Pick label="Application" value={inp.type} onChange={(v) => upd({ type: v, setId: '', panelSetId: '' })} options={typeOptions} empty={null} className="sm:col-span-2" />
             <Pick label="Pump type" value={inp.pumpType} onChange={(v) => upd({ pumpType: v, setId: '' })} options={Object.entries(PUMP_TYPES).map(([value, label]) => ({ value, label }))} empty="Any" />
             <Pick label="Configuration" value={inp.config} onChange={(v) => upd({ config: v, setId: '' })} options={CONFIGS} empty={null} />
             <TextField label="Pump name / model" value={inp.pumpName} onChange={(v) => upd({ pumpName: v })} placeholder="e.g. EVMS 10-6" />
@@ -220,7 +229,7 @@ export function GaDrawingsTab() {
           }
         >
           <div className="space-y-2">
-            <Field label="Drawing set">
+            <Field label="General arrangement from">
               <select className="field" value={inp.setId} onChange={(e) => upd({ setId: e.target.value })}>
                 <option value="">Automatic – {setLabel(pick.ranked[0].set)}</option>
                 {sets.map((s) => (
@@ -231,10 +240,24 @@ export function GaDrawingsTab() {
                 ))}
               </select>
             </Field>
+            {plan.panels.length > 0 && (
+              <Field label="Panel & wiring sheets from">
+                <select className="field" value={inp.panelSetId || ''} onChange={(e) => upd({ panelSetId: e.target.value })}>
+                  <option value="">Automatic – {pnl ? setLabel(pnl.set) : 'none'}</option>
+                  {plan.panels.map((r) => (
+                    <option key={r.set.id} value={r.set.id}>
+                      {r.set.custom ? `★ ${r.set.name} – ` : ''}
+                      {setLabel(r.set)}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
             <div className="flex flex-wrap gap-1.5 text-[11px] text-slate-400">
-              {set.pages.map((p, i) => (
-                <span key={i} className="rounded-full border border-line px-2 py-0.5">
-                  {i + 1}. {PAGE_LABEL[p]}
+              {sheetList.map((p, i) => (
+                <span key={i} className="rounded-full border border-line px-2 py-0.5" title={p.from.name || p.from.id}>
+                  {i + 1}. {PAGE_LABEL[p.k]}
+                  {swapPanel && <span className="text-slate-500"> · {p.from === set ? 'GA set' : 'panel set'}</span>}
                 </span>
               ))}
             </div>
@@ -243,11 +266,17 @@ export function GaDrawingsTab() {
             <p className="mt-3 flex items-start gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-xs text-sky-200">
               <Copy size={14} className="mt-0.5 shrink-0" />
               <span>
-                GA sheet built from library parts: the {pumpCount(set.config)}-pump drawing ({set.config}) is redrawn with {pumpCount(inp.config)} pumps using the same pump unit. Panel and wiring sheets still show {pumpCount(set.config)} pumps – check them before issuing.
+                GA sheet built from library parts: the {pumpCount(set.config)}-pump drawing ({set.config}) is redrawn with {pumpCount(inp.config)} pumps using the same pump unit.
               </span>
             </p>
           )}
-          {pick.exact ? (
+          {swapPanel && (
+            <p className="mt-2 flex items-start gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-xs text-sky-200">
+              <Copy size={14} className="mt-0.5 shrink-0" />
+              <span>Panel and wiring sheets taken from the {PANEL_KINDS[panelKind(pnl.set.type)]} set ({pnl.set.config}, {pnl.set.kw} kW) to match the selected panel.</span>
+            </p>
+          )}
+          {pick.exact && (!pnl || pnl.exact) ? (
             <p className="mt-3 flex items-center gap-1.5 text-xs text-emerald-300">
               <CheckCircle2 size={14} /> Library drawing matches the application, panel and configuration. Title block, legend sizes and dimensions are updated from your inputs.
             </p>
@@ -255,7 +284,7 @@ export function GaDrawingsTab() {
             <p className="mt-3 flex items-start gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
               <TriangleAlert size={14} className="mt-0.5 shrink-0" />
               <span>
-                No exact drawing in the library – using the closest set ({pick.notes.join(', ')}). The title block and sizes follow your inputs, but check the graphics before issuing.
+                No exact drawing in the library – using the closest sheets ({notes.join(', ')}). The title block and sizes follow your inputs, but check the graphics before issuing.
               </span>
             </p>
           )}
