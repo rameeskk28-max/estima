@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Search, BookMarked, LoaderCircle, RefreshCw, FileDown, FileSpreadsheet, Upload, Plus, Trash2, TriangleAlert, CheckCircle2, ClipboardPaste, ListChecks, ScanText, Eraser } from 'lucide-react';
+import { Search, BookMarked, LoaderCircle, RefreshCw, FileDown, FileSpreadsheet, Upload, Plus, Trash2, TriangleAlert, CheckCircle2, ClipboardPaste, ListChecks, ScanText, Eraser, ImageUp, Layers3 } from 'lucide-react';
 import { useStore } from '../../store.jsx';
 import { brandLogoBytes } from '../../brand.js';
-import { Card, TextField, downloadBytes, safeName } from '../../components/ui.jsx';
+import { Card, Field, TextField, downloadBytes, safeName } from '../../components/ui.jsx';
 import { FileSlot } from '../../components/FileSlot.jsx';
 import { getParsed, putParsed } from '../../lib/selector/cache.js';
-import { findModel, outputRows, modelCategory, kwFromName, CATEGORIES, arrangement } from '../../lib/finder/match.js';
+import { findModel, outputRows, modelCategory, kwFromName, CATEGORIES, arrangement, APPLICATIONS, seriesList } from '../../lib/finder/match.js';
 import { dutiesFromTable, parseDelimited, TEMPLATE_HEADERS } from '../../lib/finder/schedule.js';
 import { OUT_COLS } from '../../lib/finder/finderPdf.js';
 
@@ -20,7 +20,7 @@ const load = () => {
   } catch {
     /* ignore */
   }
-  return { duties: [], picks: {}, meta: { project: '', ref: '', by: '', source: '' } };
+  return { duties: [], picks: {}, defaults: { application: '', series: '' }, meta: { project: '', ref: '', by: '', source: '' } };
 };
 
 async function loadPdfjs() {
@@ -121,6 +121,36 @@ export function FinderTab() {
       if (pdfRef.current) pdfRef.current.value = '';
     }
   };
+  const imgRef = useRef(null);
+  const readImage = async (blob, name = 'screenshot') => {
+    if (!blob) return;
+    setBusy({ msg: 'Reading the screenshot…', frac: 0 });
+    try {
+      const { readScheduleImage } = await import('../../lib/finder/readSchedule.js');
+      const list = await readScheduleImage(blob, (msg, frac) => setBusy({ msg, frac }));
+      const n = addDuties(list, name);
+      const flagged = list.filter((d) => d.check).length;
+      notify(n ? `${n} duty points read from the ${name}${flagged ? ` – ${flagged} to check` : ''}. Please check them.` : 'No table with Flow and Head columns found in the image', n ? 'ok' : 'bad');
+    } catch (e) {
+      console.error(e);
+      notify(e.message || 'Could not read this image', 'bad');
+    } finally {
+      setBusy(null);
+      if (imgRef.current) imgRef.current.value = '';
+    }
+  };
+  // Ctrl+V a screenshot anywhere on this page (not while typing in a field)
+  useEffect(() => {
+    const onPaste = (e) => {
+      const item = [...(e.clipboardData?.items || [])].find((i) => i.type.startsWith('image/'));
+      if (!item) return;
+      e.preventDefault();
+      readImage(item.getAsFile(), 'pasted screenshot');
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }); // eslint-disable-line react-hooks/exhaustive-deps
+
   const readSheet = async (file) => {
     if (!file) return;
     try {
@@ -155,7 +185,10 @@ export function FinderTab() {
   };
 
   /* ---------- selection ---------- */
-  const results = useMemo(() => st.duties.map((d) => (ready.length ? findModel(ready, d) : { note: 'no model library' })), [st.duties, ready]);
+  const defaults = st.defaults || { application: '', series: '' };
+  const series = useMemo(() => seriesList(ready), [ready]);
+  const withDefaults = (d) => ({ ...d, application: d.application || defaults.application || undefined, series: d.series || defaults.series || undefined });
+  const results = useMemo(() => st.duties.map((d) => (ready.length ? findModel(ready, withDefaults(d)) : { note: 'no model library' })), [st.duties, ready, defaults.application, defaults.series]); // eslint-disable-line react-hooks/exhaustive-deps
   const rows = useMemo(() => outputRows(st.duties, results, st.picks), [st.duties, results, st.picks]);
   const found = results.filter((r) => r.best).length;
 
@@ -234,7 +267,7 @@ export function FinderTab() {
           )
         }
       >
-        <div className="grid gap-4 lg:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           <div className="rounded-xl border border-line bg-ink-950/40 p-3">
             <div className="mb-1 flex items-center gap-1.5 text-sm font-semibold text-slate-100">
               <ScanText size={15} className="text-brand-400" /> Consultant schedule (PDF)
@@ -249,6 +282,16 @@ export function FinderTab() {
                 <div className="h-full bg-brand-500 transition-all" style={{ width: `${Math.round(busy.frac * 100)}%` }} />
               </div>
             )}
+          </div>
+          <div className="rounded-xl border border-line bg-ink-950/40 p-3">
+            <div className="mb-1 flex items-center gap-1.5 text-sm font-semibold text-slate-100">
+              <ImageUp size={15} className="text-brand-400" /> Screenshot
+            </div>
+            <p className="mb-2 text-[11px] text-slate-400">PNG / JPG of a duty table (Excel, PDF, e-mail, WhatsApp) – or copy a screenshot (Win+Shift+S) and press <b>Ctrl+V</b> anywhere on this page.</p>
+            <label className={`btn-secondary w-full cursor-pointer justify-center ${busy ? 'pointer-events-none opacity-60' : ''}`}>
+              <Upload size={15} /> Upload image
+              <input ref={imgRef} type="file" accept="image/*" className="hidden" onChange={(e) => readImage(e.target.files?.[0], 'screenshot')} />
+            </label>
           </div>
           <div className="rounded-xl border border-line bg-ink-950/40 p-3">
             <div className="mb-1 flex items-center gap-1.5 text-sm font-semibold text-slate-100">
@@ -294,6 +337,32 @@ export function FinderTab() {
           )
         }
       >
+        <div className="flex flex-wrap items-end gap-3 border-b border-line px-4 py-3">
+          <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-300">
+            <Layers3 size={14} className="text-brand-400" /> Apply to all rows
+          </span>
+          <Field label="Application (price list)" className="min-w-[260px]">
+            <select className="field !py-1 text-xs" value={defaults.application} onChange={(e) => setSt((s) => ({ ...s, defaults: { ...defaults, application: e.target.value } }))}>
+              <option value="">Any – from the pump type</option>
+              {Object.entries(APPLICATIONS).map(([k, a]) => (
+                <option key={k} value={k}>
+                  {a.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Series" className="min-w-[200px]">
+            <select className="field !py-1 text-xs" value={defaults.series} onChange={(e) => setSt((s) => ({ ...s, defaults: { ...defaults, series: e.target.value } }))}>
+              <option value="">Any series</option>
+              {series.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.id} – {CATEGORIES[x.category] || ''}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <p className="text-[11px] text-slate-500">A row's own Application / Series overrides these.</p>
+        </div>
         {!st.duties.length ? (
           <p className="p-4 text-sm text-slate-500">Add duty points above – each row gets the Franklin model of the specified type with the smallest motor meeting the duty, alternatives selectable.</p>
         ) : (
@@ -329,14 +398,32 @@ export function FinderTab() {
                         <input className="field mt-1 !w-52 !py-1 text-[11px]" value={d.location} placeholder="Location" onChange={(e) => updDuty(d.id, { location: e.target.value })} />
                       </td>
                       <td className="px-2 py-1.5">
-                        <input className="field !w-40 !py-1 text-xs" value={d.type} onChange={(e) => updDuty(d.id, { type: e.target.value })} />
-                        <select className="field mt-1 !w-40 !py-1 text-[11px]" value={d.category || ''} onChange={(e) => updDuty(d.id, { category: e.target.value || undefined })}>
+                        <input className="field !w-56 !py-1 text-xs" value={d.type} onChange={(e) => updDuty(d.id, { type: e.target.value })} />
+                        <select className="field mt-1 !w-56 !py-1 text-[11px]" value={d.category || ''} onChange={(e) => updDuty(d.id, { category: e.target.value || undefined })}>
                           <option value="">Pump type: from text{r.category ? ` (${CATEGORIES[r.category]})` : ''}</option>
                           {Object.entries(CATEGORIES).map(([k, l]) => (
                             <option key={k} value={k}>
                               {l}
                             </option>
                           ))}
+                        </select>
+                        <select className="field mt-1 !w-56 !py-1 text-[11px]" value={d.application || ''} onChange={(e) => updDuty(d.id, { application: e.target.value || undefined })}>
+                          <option value="">Application: {defaults.application ? APPLICATIONS[defaults.application].label : 'any'}</option>
+                          {Object.entries(APPLICATIONS).map(([k, a]) => (
+                            <option key={k} value={k}>
+                              {a.label}
+                            </option>
+                          ))}
+                        </select>
+                        <select className="field mt-1 !w-56 !py-1 text-[11px]" value={d.series || ''} onChange={(e) => updDuty(d.id, { series: e.target.value || undefined })}>
+                          <option value="">Series: {defaults.series || 'any'}</option>
+                          {series
+                            .filter((x) => !(d.application || defaults.application) || APPLICATIONS[d.application || defaults.application].series.includes(x.id))
+                            .map((x) => (
+                              <option key={x.id} value={x.id}>
+                                {x.id} – {CATEGORIES[x.category] || ''}
+                              </option>
+                            ))}
                         </select>
                       </td>
                       <td className="px-2 py-1.5">

@@ -80,12 +80,65 @@ export const headM = (d) => {
  * @param {Array} catalogues parsed catalogues (models with pts, range, kw, phase, section)
  * @param {object} d duty row {flow, flowUnit, flowIsTotal, duty, head, headUnit, type, service, phase?}
  */
+/**
+ * Applications as listed in the Franklin Electric price list ("APPLICATIONS" of each series group),
+ * with the series that list them.
+ */
+export const APPLICATIONS = {
+  'water-distribution': { label: 'Water distribution / pressure boosting', series: ['EH', 'MHP', 'EVR', 'NCV', 'EM', 'VL', 'FNC', 'FNS'] },
+  booster: { label: 'Booster sets', series: ['EH', 'MHP', 'EM', 'EVR', 'NCV'] },
+  circulation: { label: 'Hot & cold water circulation / HVAC', series: ['EH', 'MHP', 'EVR', 'NCV', 'EM', 'VL'] },
+  irrigation: { label: 'Irrigation, gardening, rainwater collection', series: ['EH', 'MHP', 'EVR', 'NCV', 'EM', 'VL', 'FNC', 'FNS'] },
+  'water-treatment': { label: 'Water treatment / water supply', series: ['EVR', 'NCV', 'EM', 'FNC', 'FNS'] },
+  'boiler-feed': { label: 'Boiler feed', series: ['EVR', 'NCV'] },
+  industrial: { label: 'Industrial plants / wash down', series: ['EH', 'MHP', 'EVR', 'NCV', 'EM', 'VL', 'FNC', 'FNS'] },
+  drainage: { label: 'Drainage / dewatering (clear & dirty water)', series: ['FDX', 'FDP', 'ED'] },
+  wastewater: { label: 'Wastewater / sewage', series: ['FWX', 'FWC', 'FWS', 'FGX', 'FGR', 'FLV'] },
+  borehole: { label: 'Borehole / well water supply', series: ['VS', 'VSI', 'SSI', 'VN', 'VSF'] },
+};
+
+/** Price-list series of a model name: "30EVR082A-…" → EVR, "EH 3/2" → EH, "150FDP-52-11" → FDP, "VSI184/01" → VSI. */
+export function seriesOf(name) {
+  const m = /(?:^|[\s\d])(EVR|NCV|EM|EH|MHP|VL|FNC|FNS|FWX|FWC|FWS|FGX|FGR|FLV|FDX|FDP|VSI|VSF|SSI|VS|VN|ED)(?=[\s\d\-/]|$)/.exec(String(name || '').toUpperCase());
+  return m ? m[1] : null;
+}
+
+/** Series present in the loaded catalogues (for the Series dropdown), with their pump type. */
+export function seriesList(catalogues) {
+  const out = new Map();
+  for (const c of catalogues)
+    for (const m of c.models) {
+      const s = seriesOf(m.name);
+      if (s && !out.has(s)) out.set(s, modelCategory(m, c));
+    }
+  return [...out.entries()].map(([id, cat]) => ({ id, category: cat })).sort((a, b) => a.id.localeCompare(b.id));
+}
+
+/**
+ * Best model + alternatives for one duty.
+ * @param {Array} catalogues parsed catalogues (models with pts, range, kw, phase, section)
+ * @param {object} d duty row {flow, flowUnit, flowIsTotal, duty, head, headUnit, type, service, phase?,
+ *   category?, application?, series?} – application limits the series to those the price list gives
+ *   for it, series forces one series.
+ */
 export function findModel(catalogues, d) {
   const q = perPumpFlow(d);
   const h = headM(d);
   if (!(q > 0) || !(h > 0)) return { q, h, best: null, alternatives: [], note: 'flow or head missing' };
-  const cats = d.category ? [d.category] : dutyCategories(d.type, d.service);
-  const tagged = catalogues.map((c) => ({ ...c, models: c.models.filter((m) => !m.pts || m.pts.length >= 2).map((m) => ({ ...m, kw: m.kw ?? kwFromName(m.name), category: m.category || modelCategory(m, c) })) }));
+  const allowed = d.series ? new Set([d.series]) : d.application && APPLICATIONS[d.application] ? new Set(APPLICATIONS[d.application].series) : null;
+  const tagged = catalogues.map((c) => ({
+    ...c,
+    models: c.models
+      .filter((m) => (!m.pts || m.pts.length >= 2) && (!allowed || allowed.has(seriesOf(m.name))))
+      .map((m) => ({ ...m, kw: m.kw ?? kwFromName(m.name), category: m.category || modelCategory(m, c), series: seriesOf(m.name) })),
+  }));
+  // pump-type order from the TYPE text; with a chosen application / series any type of those series may follow
+  let cats = d.category ? [d.category] : dutyCategories(d.type, d.service);
+  if (allowed) {
+    const present = new Set(tagged.flatMap((c) => c.models.map((m) => m.category)));
+    cats = [...cats.filter((c) => present.has(c)), ...[...present].filter((c) => c && !cats.includes(c))];
+  }
+  const what = d.series ? `${d.series} series` : d.application ? APPLICATIONS[d.application].label.toLowerCase() : '';
   for (const [i, cat] of cats.entries()) {
     const pool = tagged.map((c) => ({ ...c, models: c.models.filter((m) => m.category === cat) }));
     const r = selectPumps(pool, { flow: q, head: h, phase: d.phase || 'any' });
@@ -93,10 +146,12 @@ export function findModel(catalogues, d) {
       // one entry per model name (the price list and a catalogue may both list it)
       const seen = new Set();
       const uniq = r.filter((x) => !seen.has(x.model.name) && seen.add(x.model.name));
-      return { q, h, category: cat, fallback: i > 0, best: uniq[0], alternatives: uniq.slice(1, 4), note: i > 0 ? `${CATEGORIES[cat]} used (no ${CATEGORIES[cats[0]].toLowerCase()} model fits)` : '' };
+      const firstWanted = (d.category ? [d.category] : dutyCategories(d.type, d.service))[0];
+      const note = cat !== firstWanted && !allowed ? `${CATEGORIES[cat]} used (no ${CATEGORIES[firstWanted].toLowerCase()} model fits)` : '';
+      return { q, h, category: cat, fallback: i > 0, best: uniq[0], alternatives: uniq.slice(1, 4), note };
     }
   }
-  return { q, h, best: null, alternatives: [], note: `no ${cats.map((c) => CATEGORIES[c].toLowerCase()).join(' / ')} model meets ${q.toFixed(2)} m³/h at ${h.toFixed(1)} m` };
+  return { q, h, best: null, alternatives: [], note: `no ${what || cats.map((c) => CATEGORIES[c].toLowerCase()).join(' / ')} model meets ${q.toFixed(2)} m³/h at ${h.toFixed(1)} m` };
 }
 
 const f2 = (v, d = 2) => (v == null || !Number.isFinite(Number(v)) ? '' : String(+Number(v).toFixed(d)));

@@ -25,7 +25,7 @@ function lines(items, tol = 2.6) {
   return out.sort((a, b) => a.y - b.y);
 }
 const txt = (its) => its.map((i) => i.str).join(' ').replace(/\s+/g, ' ').trim();
-const isModelText = (s) => /[A-Z]/i.test(s) && /\d/.test(s) && !NUM.test(s) && s.trim().length >= 3 && !/^\[|m³|m3|l\/min|gpm|gmp|^US\b|kW|HP|Hz|mm|^Ref/i.test(s.trim());
+const isModelText = (s) => /[A-Z]/i.test(s) && /\d/.test(s) && !NUM.test(s) && s.trim().length >= 3 && !/^\[|m³|m3|l\/min|gpm|gmp|l\/sec|^US\b|kW|HP|Hz|mm|^Ref/i.test(s.trim());
 
 /** Header label of a column: text of the header lines that overlap the cell horizontally (top → bottom). */
 function headerLabel(headerItems, cx, short = false) {

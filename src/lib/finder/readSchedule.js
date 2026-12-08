@@ -1,7 +1,7 @@
 // Browser: duty schedule PDF → duty rows.
 // Scanned / plotted schedules (one embedded image per table) are rendered table by table and read
 // with OCR (ocrTableImage); PDFs with a text layer use their text placed in the vector table grid.
-import { imageBoxes, ocrTableImage, checkDecimals, tableGrids, fillTable, dutiesFromGrid } from './schedule.js';
+import { imageBoxes, ocrTableImage, checkDecimals, tableGrids, fillTable, dutiesFromGrid, dutiesFromWords } from './schedule.js';
 import { findRules, grayFromRgba } from '../study/ocr.js';
 import { pagePaths } from '../selector/vector.js';
 
@@ -67,4 +67,42 @@ export async function readSchedulePdf(bytes, pdfjs, onProgress = () => {}) {
     doc.destroy();
   }
   return duties;
+}
+
+
+/**
+ * Screenshot / photo of a duty table (PNG, JPG… as a Blob or File). Tries the ruled-table reader
+ * with dark lines, then with light grid lines (Excel), then reads the words and lines them up under
+ * the header.
+ */
+export async function readScheduleImage(blob, onProgress = () => {}) {
+  const bmp = await createImageBitmap(blob);
+  // screen text is small: scale up so text is ~25–35 px high (width 2400–3600 px), at most 5000 px
+  const sc = Math.min(Math.max(1, 2600 / bmp.width), 3, 5000 / Math.max(bmp.width, bmp.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bmp.width * sc);
+  canvas.height = Math.round(bmp.height * sc);
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+  const gray = grayFromRgba(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height);
+  onProgress('Loading the OCR engine…', 0);
+  const { createWorker } = await import('tesseract.js');
+  const worker = await createWorker('eng');
+  try {
+    for (const dark of [140, 225]) {
+      onProgress(dark === 140 ? 'Reading the table…' : 'Reading the table (light grid lines)…', 0.05);
+      const r = await ocrTableImage(worker, canvas, gray, findRules, (k, n) => onProgress(`Reading cell ${k} of ${n}`, k / n), { dark });
+      if (r.duties.length) return r.duties.map((d) => ({ ...checkDecimals(d), source: 'image' }));
+    }
+    onProgress('Reading the text layout…', 0.9);
+    await worker.setParameters({ tessedit_pageseg_mode: '6', tessedit_char_whitelist: '' });
+    const res = await worker.recognize(canvas);
+    const words = (res.data.words || []).filter((w) => w.confidence > 30).map((w) => ({ text: w.text.trim(), x0: w.bbox.x0, y0: w.bbox.y0, x1: w.bbox.x1, y1: w.bbox.y1 }));
+    return dutiesFromWords(words).map((d) => ({ ...checkDecimals(d), source: 'image' }));
+  } finally {
+    await worker.terminate();
+  }
 }

@@ -2,7 +2,7 @@
 // Only the catalogue PDFs themselves live in the Document Library (slot `lib-catalogues`, cloud-synced);
 // any browser re-reads a PDF it has no cache for.
 export const CATALOGUE_SLOT = 'lib-catalogues';
-export const READER_VERSION = 5;
+export const READER_VERSION = 6;
 
 const DB = 'pump-selector';
 const STORE = 'catalogues';

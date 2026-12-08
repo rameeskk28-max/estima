@@ -491,8 +491,8 @@ import { buildProformaPdf } from '../src/lib/proforma/proformaPdf.js';
 }
 
 // Model Finder – schedule rows → duties → model; xlsx round trip; decimal checks; PDF
-import { dutiesFromRows, dutiesFromTable, nameColumns, checkDecimals, restoreDecimal, parseDelimited } from '../src/lib/finder/schedule.js';
-import { findModel, modelCategory, dutyCategories, outputRows, kwFromName } from '../src/lib/finder/match.js';
+import { dutiesFromRows, dutiesFromTable, nameColumns, checkDecimals, restoreDecimal, parseDelimited, dutiesFromWords } from '../src/lib/finder/schedule.js';
+import { findModel, modelCategory, dutyCategories, outputRows, kwFromName, seriesOf, APPLICATIONS } from '../src/lib/finder/match.js';
 import { writeXlsx, readXlsx } from '../src/lib/finder/xlsx.js';
 import { buildFinderPdf } from '../src/lib/finder/finderPdf.js';
 {
@@ -517,6 +517,19 @@ import { buildFinderPdf } from '../src/lib/finder/finderPdf.js';
   assert(r.best?.model.name === 'TV 5/4' && r.category === 'vertical-ms', `finder: type-matched smallest motor (${r.best?.model.name})`);
   const r2 = findModel([cat], { flow: 3.333, flowUnit: 'l/s', flowIsTotal: true, duty: 2, head: 25, type: 'Horizontal multistage' });
   assert(Math.abs(r2.q - 6) < 0.01 && r2.best?.model.name === 'TH 5/3', `finder: total flow shared by the duty pumps (${r2.q?.toFixed(2)} m³/h, ${r2.best?.model.name})`);
+  // application / series filters (price-list applications)
+  assert(seriesOf('30EVR082A-FGS-T52C185') === 'EVR' && seriesOf('EH 3/2') === 'EH' && seriesOf('150FDP-52-11 LH') === 'FDP' && seriesOf('VSI184/01') === 'VSI', 'finder: series from model names');
+  const cat2 = { id: 'c2', models: [mk('20EVR0300', 2.2, 50, 'VERTICAL MULTISTAGE ELECTRIC PUMPS'), mk('EH 5/3', 1.1, 45, 'HORIZONTAL MULTISTAGE ELECTRIC PUMPS'), mk('FNC 32-125/022', 2.2, 50, 'END SUCTION CENTRIFUGAL PUMPS EN733')] };
+  const rb = findModel([cat2], { flow: 6, flowUnit: 'm3/h', head: 25, type: 'In line circulator', duty: 1, application: 'boiler-feed' });
+  const rs = findModel([cat2], { flow: 6, flowUnit: 'm3/h', head: 25, type: 'Vertical multistage', duty: 1, series: 'EH' });
+  assert(rb.best?.model.name === '20EVR0300' && rs.best?.model.name === 'EH 5/3' && APPLICATIONS['boiler-feed'].series.includes('EVR'), `finder: application limits the series (${rb.best?.model.name}), series forces one (${rs.best?.model.name})`);
+  // screenshot without ruling lines: words lined up under the header
+  const W2 = (text, x, y) => ({ text, x0: x, y0: y, x1: x + text.length * 7, y1: y + 12 });
+  const wds = [W2('Tag', 10, 10), W2('Service', 80, 10), W2('Flow', 260, 10), W2('(L/s)', 292, 10), W2('Head', 360, 10), W2('(m)', 394, 10), W2('Duty', 440, 10), W2('Standby', 490, 10),
+    W2('BP-01', 10, 40), W2('Domestic', 80, 40), W2('booster', 142, 40), W2('3.5', 265, 40), W2('48', 365, 40), W2('2', 445, 40), W2('1', 500, 40),
+    W2('SP-02', 10, 70), W2('Sewage', 80, 70), W2('pit', 130, 70), W2('2.5', 265, 70), W2('14', 365, 70), W2('1', 445, 70), W2('1', 500, 70)];
+  const wd = dutiesFromWords(wds);
+  assert(wd.length === 2 && wd[0].tag === 'BP-01' && wd[0].service === 'Domestic booster' && wd[0].flow === 3.5 && wd[0].head === 48 && wd[0].duty === 2 && wd[1].flow === 2.5, `finder: borderless table from word positions (${wd.map((x) => `${x.tag} ${x.flow}/${x.head}`).join(', ')})`);
   const out = outputRows([{ id: 'a', tag: 'BP-1', type: 'Vertical multistage', duty: 1, standby: 1 }], [r]);
   const pdf = await PDFDocument.load(await buildFinderPdf(out, { project: 'Synthetic' }));
   assert(out[0].model === 'TV 5/4' && pdf.getPageCount() === 1 && pdf.getPage(0).getWidth() > pdf.getPage(0).getHeight(), 'finder: selection sheet PDF (landscape)');

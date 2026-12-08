@@ -381,10 +381,11 @@ export function dutiesFromImage(gray, words, findRules) {
  * re-reads flow / head / kW / duty / standby cells with a digits-only whitelist – on the value part
  * below an inner line when the cell is split – so decimal points survive.
  */
-export async function ocrTableImage(worker, image, gray, findRules, onCell = () => {}) {
+export async function ocrTableImage(worker, image, gray, findRules, onCell = () => {}, opts = {}) {
+  const dark = opts.dark ?? 140;
   const W = gray.width;
   const Hh = gray.height;
-  const { h, v } = findRules(gray, 0, 0, W, Hh, { dark: 140, minH: Math.round(W * 0.03), minV: Math.round(Math.min(W, Hh) * 0.012), gap: 2 });
+  const { h, v } = findRules(gray, 0, 0, W, Hh, { dark, minH: Math.round(W * 0.03), minV: Math.round(Math.min(W, Hh) * 0.012), gap: 2 });
   if (h.length < 3 || v.length < 2) return { duties: [], cells: 0 };
   const x0 = Math.min(...h.map((l) => l.x0));
   const x1 = Math.max(...h.map((l) => l.x1));
@@ -521,4 +522,81 @@ export function restoreDecimal(gray, rect, text, dark = 140) {
   if (!dot) return text;
   const at = tall.filter((t) => t.x1 <= dot.x0 + 1).length;
   return `${digits.slice(0, at)}.${digits.slice(at)}`;
+}
+
+
+/**
+ * Tables without ruling lines (screenshots of e-mails, web pages, borderless Excel): OCR words
+ * [{text, x0, y0, x1, y1, conf}] → text lines → the header line with a flow and a head column gives
+ * the column positions → every following line is a row (wrapped text joins the row above).
+ */
+export function dutiesFromWords(words) {
+  const ws = words.filter((w) => w.text && w.text.trim());
+  if (!ws.length) return [];
+  const hMed = [...ws.map((w) => w.y1 - w.y0)].sort((a, b) => a - b)[Math.floor(ws.length / 2)] || 10;
+  const lines = [];
+  for (const w of [...ws].sort((a, b) => (a.y0 + a.y1) / 2 - (b.y0 + b.y1) / 2)) {
+    const cy = (w.y0 + w.y1) / 2;
+    const ln = lines.find((l) => Math.abs(l.cy - cy) < hMed * 0.6);
+    if (ln) {
+      ln.words.push(w);
+      ln.cy = (ln.cy * (ln.words.length - 1) + cy) / ln.words.length;
+    } else lines.push({ cy, words: [w] });
+  }
+  lines.sort((a, b) => a.cy - b.cy);
+  for (const l of lines) l.words.sort((a, b) => a.x0 - b.x0);
+  // cells of a line: words closer than ~1.3 character heights belong together
+  const cellsOf = (l) => {
+    const out = [];
+    for (const w of l.words) {
+      const last = out[out.length - 1];
+      if (last && w.x0 - last.x1 < hMed * 1.3) {
+        last.text += ` ${w.text}`;
+        last.x1 = w.x1;
+      } else out.push({ text: w.text, x0: w.x0, x1: w.x1 });
+    }
+    return out;
+  };
+  // header: one line, or two lines merged (e.g. "Flow" above "(L/s)")
+  let head = null;
+  let hi = -1;
+  for (let i = 0; i < lines.length && !head; i++) {
+    const tries = [cellsOf(lines[i])];
+    if (i + 1 < lines.length) {
+      const a = cellsOf(lines[i]);
+      const b = cellsOf(lines[i + 1]);
+      tries.push(a.map((c) => ({ ...c, text: [c.text, ...b.filter((d) => d.x0 < c.x1 + hMed && d.x1 > c.x0 - hMed).map((d) => d.text)].join(' ') })));
+    }
+    for (const [k, cells] of tries.entries()) {
+      const n = nameColumns(cells.map((c) => c.text));
+      if (n.includes('flow') && n.includes('head')) {
+        head = cells;
+        hi = i + k;
+        break;
+      }
+    }
+  }
+  if (!head) return [];
+  const centers = head.map((c) => (c.x0 + c.x1) / 2);
+  const colOf = (x) => {
+    let best = 0;
+    for (let j = 1; j < centers.length; j++) if (Math.abs(centers[j] - x) < Math.abs(centers[best] - x)) best = j;
+    return best;
+  };
+  const names = nameColumns(head.map((c) => c.text));
+  const fj = names.indexOf('flow');
+  const rows = [];
+  for (const l of lines.slice(hi + 1)) {
+    const row = head.map(() => '');
+    for (const c of cellsOf(l)) {
+      const j = colOf((c.x0 + c.x1) / 2);
+      row[j] = row[j] ? `${row[j]} ${c.text}` : c.text;
+    }
+    const hasNum = /\d/.test(row[fj] || '');
+    if (!hasNum && rows.length) {
+      // wrapped text of the row above
+      row.forEach((t, j) => t && (rows[rows.length - 1][j] = `${rows[rows.length - 1][j]} ${t}`.trim()));
+    } else if (hasNum) rows.push(row);
+  }
+  return dutiesFromRows([head.map((c) => c.text)], rows);
 }
