@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Calculator, TableProperties, BookOpen, Package, MessageSquareReply, Wrench, FileInput, Check, FileCheck2, Gauge, Route, Search, ClipboardList, DraftingCompass, ScanSearch } from 'lucide-react';
+import { ArrowRight, Calculator, TableProperties, BookOpen, Package, MessageSquareReply, Wrench, FileInput, Check, FileCheck2, Gauge, Route, Search, ClipboardList, DraftingCompass, ScanSearch, ReceiptText } from 'lucide-react';
 import { NAV } from '../../nav.js';
 import { useStore } from '../../store.jsx';
 import { CALCULATORS } from '../../lib/calcs/index.js';
@@ -103,6 +103,16 @@ export const FOLDERS = [
     tone: 'navy',
     desc: 'Franklin Electric pump selection – enter flow and head, the right model is picked from the uploaded catalogues and a 3-page datasheet is produced.',
     items: [{ label: 'Upload general catalogues', route: 'selector' }, { label: 'Ranked models for the duty', route: 'selector' }, { label: 'Datasheet with curves', route: 'selector' }],
+  },
+  {
+    key: 'proforma',
+    route: 'proforma',
+    label: 'Proforma Invoice',
+    nav: 'Proforma',
+    icon: ReceiptText,
+    tone: 'brand',
+    desc: 'Upload a quotation (ERP or Sales format) – customer, items with full descriptions, prices and totals are read and a proforma invoice PDF with 5% VAT is produced.',
+    items: [{ label: 'Read quotation PDF', route: 'proforma' }, { label: 'Edit invoice details & items', route: 'proforma' }, { label: 'Proforma invoice PDF', route: 'proforma' }],
   },
   {
     key: 'orders',

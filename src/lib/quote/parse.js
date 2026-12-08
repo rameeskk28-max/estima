@@ -92,6 +92,7 @@ function parseHeader(items, tableTop) {
     validity: g('QUOTATION VALIDITY'),
     customer: g('CUSTOMER NAME'),
     customerCode: g('CUSTOMER CODE'),
+    customerAddress: g('CUSTOMER ADDRESS'),
     customerEmail: g('CUSTOMER EMAIL'),
     customerTel: g('CUSTOMER TEL'),
     contact: g('CONTACT NAME'),
@@ -150,8 +151,18 @@ export function parseQuote(rawPages) {
       const d = ln.items.filter((it) => it.x >= descX0 - 2 && it.x < descX1);
       const no = ln.items.find((it) => it.x < descX0 - 2 && /^\d{1,3}$/.test(it.str.trim()));
       if (no) {
-        const qty = ln.items.find((it) => it.x >= descX1 - 2 && /^[\d,.]+$/.test(it.str.trim()));
-        numbers.push({ page: p, y: ln.y, no: Number(no.str), qty: qty ? Number(qty.str.replace(/,/g, '')) : null });
+        const right = ln.items.filter((it) => it.x >= descX1 - 2).sort((a, b) => a.x - b.x);
+        const nums = right.filter((it) => /^[\d,]+(\.\d+)?$/.test(it.str.trim())).map((it) => Number(it.str.replace(/,/g, '')));
+        const uom = right.find((it) => /^[A-Z]{2,5}$/i.test(it.str.trim()));
+        numbers.push({
+          page: p,
+          y: ln.y,
+          no: Number(no.str),
+          qty: nums.length ? nums[0] : null,
+          uom: uom ? uom.str.trim() : '',
+          unit: nums.length >= 3 ? nums[nums.length - 2] : null,
+          total: nums.length >= 3 ? nums[nums.length - 1] : null,
+        });
       }
       if (d.length) desc.push({ page: p, y: ln.y, text: join(d) });
     }
@@ -180,7 +191,13 @@ export function parseQuote(rawPages) {
       const first = lines[0];
       const last = lines[lines.length - 1];
       const num = numbers.find((nm) => (nm.page > first.page || (nm.page === first.page && nm.y >= first.y - 6)) && (nm.page < last.page || (nm.page === last.page && nm.y <= last.y + 6)));
-      return { ...parseItem(title, block.map((l) => l.text)), no: num?.no ?? k + 1, qty: num?.qty ?? 1 };
+      return {
+        ...parseItem(title, block.map((l) => l.text)),
+        no: num?.no ?? k + 1,
+        qty: num?.qty ?? 1,
+        ...(num?.uom ? { uom: num.uom } : {}),
+        ...(num?.unit != null ? { unitPrice: num.unit, totalPrice: num.total } : {}),
+      };
     }),
   };
 }
@@ -450,4 +467,36 @@ export function parseSalesQuote(rawPages) {
   };
   header.warranty = term(/^\d*\s*Warranty\s*:/i) || parseWarranty(pages, header);
   return { header, items };
+}
+
+/**
+ * Totals printed on a quotation (both formats): sub total, discount, VAT, total, currency, supplier TRN.
+ * Values the quote does not show are null.
+ */
+export function readTotals(rawPages) {
+  const lines = rawPages.flatMap((pg) => toLines(pg)).map((ln) => join(ln.items));
+  const val = (re) => {
+    for (const t of lines) {
+      const m = re.exec(t);
+      if (m) return Number(m[1].replace(/,/g, ''));
+    }
+    return null;
+  };
+  const trn = lines.map((t) => /\bTRN\s*:?\s*(\d{15})\b/i.exec(t)).find(Boolean);
+  return {
+    discount: val(/TOTAL DISCOUNT\s+([\d,]+(?:\.\d+)?)/i),
+    subTotal:
+      val(/SUB TOTAL\s+([\d,]+(?:\.\d+)?)/i) ??
+      (() => {
+        const t = lines.map((x) => /TOTAL AED\s+([\d,]+(?:\.\d+)?)/i.exec(x)).filter(Boolean);
+        return t.length >= 2 ? Number(t[0][1].replace(/,/g, '')) : null;
+      })(),
+    vat: val(/VAT(?: AMOUNT)?\s+([\d,]+(?:\.\d+)?)\s*$/i),
+    total: (() => {
+      const all = lines.map((t) => /^(?:.*\s)?TOTAL(?: AED)?\s+([\d,]+(?:\.\d+)?)\s*$/i.exec(t)).filter((m) => m && !/SUB TOTAL|TOTAL DISCOUNT/i.test(m[0]));
+      return all.length ? Number(all[all.length - 1][1].replace(/,/g, '')) : null;
+    })(),
+    currency: lines.some((t) => /UAE Dirham|\bAED\b/i.test(t)) ? 'AED' : '',
+    trn: trn ? trn[1] : '',
+  };
 }

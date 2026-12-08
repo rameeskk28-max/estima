@@ -467,5 +467,28 @@ import { TYPES } from '../src/lib/gaDrawings.js';
   assert(boxes.every((a, i) => boxes.every((b, j) => i === j || !(a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0))), 'Study: label placement avoids collisions');
 }
 
+// Proforma invoice – synthetic quotation → invoice, totals, words, PDF
+import { fromQuote, piTotals, amountInWords, checkAgainstQuote, describe } from '../src/lib/proforma/pi.js';
+import { buildProformaPdf } from '../src/lib/proforma/proformaPdf.js';
+{
+  const q = {
+    header: { quoteNo: 'Q-TEST-1', quoteDate: '11/24/26 8:08 AM', customer: 'TEST CONTRACTING LLC', project: 'SYNTHETIC TOWER', payment: '100% advance', warranty: '2 years' },
+    items: [
+      { title: 'BOOSTER PUMP SET', make: 'FRANKLIN ELECTRIC', model: 'TEST-1', kw: 1.5, rpm: 2900, phase: 3, type: 'Horizontal multistage', arrangement: '1D+1S', flowLps: 2, headM: 40, housing: 'SS 316', impeller: 'SS 316', electrical: ['IP55 enclosure'], mechanical: ['Pressure gauge.', 'Float switch supplied loose. 2'], no: 1, qty: 3, uom: 'NOS', unitPrice: 1234.56, totalPrice: 3703.68 },
+      { title: 'SUMP PUMP SET', make: 'FRANKLIN ELECTRIC', model: 'TEST-2', kw: 1.1, no: 2, qty: 2, unitPrice: 999.99, totalPrice: 1999.98 },
+    ],
+  };
+  const pi = fromQuote(q, { subTotal: 5703.66, vat: 285.18, total: 5988.84, discount: 0, currency: 'AED', trn: '100000000000003' });
+  const t = piTotals(pi);
+  assert(pi.piNo === 'PI-Q-TEST-1' && pi.quoteDate === '11/24/26' && t.subTotal === 5703.66 && t.vat === 285.18 && t.total === 5988.84 && !checkAgainstQuote(pi).length, `proforma: totals ${t.subTotal} + VAT ${t.vat} = ${t.total}, match the quotation`);
+  const d = describe(q.items[0]);
+  assert(/^BOOSTER PUMP SET\nMake : Franklin Electric\nModel : TEST-1, 1.5 kW, 2900 rpm, 3 Phase/.test(d) && /• Float switch supplied loose\.$/.test(d), 'proforma: full item description (page number stripped)');
+  assert(amountInWords(5988.84) === 'UAE Dirhams Five Thousand Nine Hundred Eighty-Eight and Eighty-Four Fils Only', `proforma: amount in words (${amountInWords(5988.84)})`);
+  const bytes = await buildProformaPdf(pi);
+  const doc = await PDFDocument.load(bytes);
+  assert(doc.getPageCount() >= 1, `proforma: PDF built (${doc.getPageCount()} page(s))`);
+  writeFileSync(`${out}/proforma.pdf`, bytes);
+}
+
 if (failures) { console.error(`${failures} failure(s)`); process.exit(1); }
 console.log('All self-tests passed.');

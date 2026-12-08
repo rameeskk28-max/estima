@@ -1,6 +1,6 @@
 // One map of every page, grouped in workflow order: Design → Submittal → Replies.
 // Used by the top menu, the mobile menu, the search (Ctrl+K) and the home page.
-import { Gauge, ArrowUpDown, Waves, TableProperties, BookOpen, Package, MessageSquareReply, FileInput, ClipboardCheck, Library, Calculator, FolderOpen, ClipboardList, DraftingCompass, ScanSearch } from 'lucide-react';
+import { Gauge, ArrowUpDown, Waves, TableProperties, BookOpen, Package, MessageSquareReply, FileInput, ClipboardCheck, Library, Calculator, FolderOpen, ClipboardList, DraftingCompass, ScanSearch, ReceiptText } from 'lucide-react';
 import { CALC_ITEMS } from './modules/home/items.js';
 import { TOOL_ITEMS } from './modules/tools/ToolsTab.jsx';
 
@@ -69,6 +69,15 @@ export const NAV = [
     folders: ['selector'],
     route: 'selector',
     sections: [{ title: 'Franklin Electric', items: [{ key: 'selector', label: 'Pump Selector', icon: Gauge, desc: 'Flow & head → best catalogue model → 3-page datasheet', route: 'selector', keys: 'franklin electric catalogue datasheet select model duty curve fn em evr' }] }],
+  },
+  {
+    key: 'proforma',
+    label: 'Proforma',
+    icon: ReceiptText,
+    desc: 'Proforma invoice from a quotation – independent section',
+    folders: ['proforma'],
+    route: 'proforma',
+    sections: [{ title: 'Invoicing', items: [{ key: 'proforma', label: 'Proforma Invoice', icon: ReceiptText, desc: 'Upload a quotation → proforma invoice PDF with VAT', route: 'proforma', keys: 'pi invoice proforma advance payment vat quotation bill' }] }],
   },
   {
     key: 'orders',
