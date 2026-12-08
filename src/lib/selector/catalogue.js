@@ -294,6 +294,15 @@ export async function readCatalogue(bytes, pdfjs, { name = '', onProgress = () =
     });
 
   const models = [];
+  // section heading of each page: the top-most all-capital line ("VERTICAL MULTISTAGE ELECTRIC PUMPS")
+  const sectionOf = new Map(
+    pages.map((pg) => {
+      const top = lines(pg.items.filter((i) => !i.rot && i.y < 90))
+        .map((l) => txt(l.items).trim())
+        .find((t) => /[A-Z]{3}/.test(t) && t === t.toUpperCase() && t.split(/\s+/).length >= 2 && /PUMP|MOTOR|SUBMERSIBLE|MULTISTAGE|SUCTION|IN-?LINE|BOOSTER/.test(t));
+      return [pg.p, top || ''];
+    }),
+  );
   for (const d of duty) {
     const k = keyOf(d.name);
     const kd = normName(d.name);
@@ -341,6 +350,8 @@ export async function readCatalogue(bytes, pdfjs, { name = '', onProgress = () =
     const voltage = d.phase === 1 ? '1~ 230 V' : '3~ 400 V';
     const family = kd.split(/\s+/)[0];
     models.push({
+      section: sectionOf.get(d.page) || '',
+      dutyPage: d.page,
       id: `${k}-${d.phase}`,
       name: kd,
       phase: d.phase,

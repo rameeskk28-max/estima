@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Calculator, TableProperties, BookOpen, Package, MessageSquareReply, Wrench, FileInput, Check, FileCheck2, Gauge, Route, Search, ClipboardList, DraftingCompass, ScanSearch, ReceiptText } from 'lucide-react';
+import { ArrowRight, Calculator, TableProperties, BookOpen, Package, MessageSquareReply, Wrench, FileInput, Check, FileCheck2, Gauge, Route, Search, ClipboardList, DraftingCompass, ScanSearch, ReceiptText, SearchCheck } from 'lucide-react';
 import { NAV } from '../../nav.js';
 import { useStore } from '../../store.jsx';
 import { CALCULATORS } from '../../lib/calcs/index.js';
@@ -103,6 +103,16 @@ export const FOLDERS = [
     tone: 'navy',
     desc: 'Franklin Electric pump selection – enter flow and head, the right model is picked from the uploaded catalogues and a 3-page datasheet is produced.',
     items: [{ label: 'Upload general catalogues', route: 'selector' }, { label: 'Ranked models for the duty', route: 'selector' }, { label: 'Datasheet with curves', route: 'selector' }],
+  },
+  {
+    key: 'finder',
+    route: 'finder',
+    label: 'Model Finder',
+    nav: 'Selector',
+    icon: SearchCheck,
+    tone: 'navy',
+    desc: 'Store the full Franklin Electric range (price list & catalogues), read a duty schedule – consultant PDF, Excel or pasted rows – and get the model for every pump as a PDF and Excel sheet.',
+    items: [{ label: 'Franklin model library', route: 'finder' }, { label: 'Read schedule PDF / Excel', route: 'finder' }, { label: 'Selection sheet PDF & Excel', route: 'finder' }],
   },
   {
     key: 'proforma',

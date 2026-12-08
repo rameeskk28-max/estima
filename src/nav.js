@@ -1,6 +1,6 @@
 // One map of every page, grouped in workflow order: Design → Submittal → Replies.
 // Used by the top menu, the mobile menu, the search (Ctrl+K) and the home page.
-import { Gauge, ArrowUpDown, Waves, TableProperties, BookOpen, Package, MessageSquareReply, FileInput, ClipboardCheck, Library, Calculator, FolderOpen, ClipboardList, DraftingCompass, ScanSearch, ReceiptText } from 'lucide-react';
+import { Gauge, ArrowUpDown, Waves, TableProperties, BookOpen, Package, MessageSquareReply, FileInput, ClipboardCheck, Library, Calculator, FolderOpen, ClipboardList, DraftingCompass, ScanSearch, ReceiptText, SearchCheck } from 'lucide-react';
 import { CALC_ITEMS } from './modules/home/items.js';
 import { TOOL_ITEMS } from './modules/tools/ToolsTab.jsx';
 
@@ -66,9 +66,16 @@ export const NAV = [
     label: 'Selector',
     icon: Gauge,
     desc: 'Franklin Electric pump selection from the catalogues → datasheet',
-    folders: ['selector'],
-    route: 'selector',
-    sections: [{ title: 'Franklin Electric', items: [{ key: 'selector', label: 'Pump Selector', icon: Gauge, desc: 'Flow & head → best catalogue model → 3-page datasheet', route: 'selector', keys: 'franklin electric catalogue datasheet select model duty curve fn em evr' }] }],
+    folders: ['selector', 'finder'],
+    sections: [
+      {
+        title: 'Franklin Electric',
+        items: [
+          { key: 'selector', label: 'Pump Selector', icon: Gauge, desc: 'Flow & head → best catalogue model → 3-page datasheet', route: 'selector', keys: 'franklin electric catalogue datasheet select model duty curve fn em evr' },
+          { key: 'finder', label: 'Model Finder', icon: SearchCheck, desc: 'Duty schedule (PDF / Excel) → Franklin model for every pump → PDF & Excel sheet', route: 'finder', keys: 'model finder schedule duty points bulk selection ocr excel price list' },
+        ],
+      },
+    ],
   },
   {
     key: 'proforma',

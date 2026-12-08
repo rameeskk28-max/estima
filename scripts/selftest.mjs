@@ -490,5 +490,37 @@ import { buildProformaPdf } from '../src/lib/proforma/proformaPdf.js';
   writeFileSync(`${out}/proforma.pdf`, bytes);
 }
 
+// Model Finder – schedule rows → duties → model; xlsx round trip; decimal checks; PDF
+import { dutiesFromRows, dutiesFromTable, nameColumns, checkDecimals, restoreDecimal, parseDelimited } from '../src/lib/finder/schedule.js';
+import { findModel, modelCategory, dutyCategories, outputRows, kwFromName } from '../src/lib/finder/match.js';
+import { writeXlsx, readXlsx } from '../src/lib/finder/xlsx.js';
+import { buildFinderPdf } from '../src/lib/finder/finderPdf.js';
+{
+  const names = nameColumns(['DESIGNATION', 'TYPE', 'SYSTEM FLOW L/s', 'SYSTEM HEAD Bars', 'MOTOR POWER KW VOLTS/PH/HZ', 'MOTOR POWER KW VOLTS/PH/HZ', 'ON DUTY', 'ON STANDBY']);
+  assert(names.join() === 'tag,type,flow,head,kw,volts,duty,standby', `finder: column names incl. merged KW/VOLTS header (${names.join()})`);
+  const ds = dutiesFromRows([['DESIGNATION', 'TYPE', 'SYSTEM FLOW L/s', 'SYSTEM HEAD Bars', 'MOTOR POWER KW VOLTS/PH/HZ', 'MOTOR POWER KW VOLTS/PH/HZ', 'ON DUTY', 'ON STANDBY']], [['TP-1', 'VERTICAL MULTISTAGE', 'TOTAL FLOW\n21', '4.5', 'TOTAL KW\n15', '380/3/50', '2', '1']]);
+  const d = ds[0];
+  assert(d.flow === 21 && d.flowIsTotal && d.head === 4.5 && d.headUnit === 'bar' && d.kw === 15 && d.duty === 2 && d.standby === 1 && d.phase === 3, 'finder: schedule row read (total flow, bar, total kW, 2D+1S, 3 phase)');
+  assert(checkDecimals({ ...d, head: 45 }).check && !checkDecimals(d).check && checkDecimals({ ...d, head: 45 }).head === 45, 'finder: misplaced decimal is flagged, never changed');
+  // a "4.5" drawn as pixels: two digits and a dot between them
+  const W = 40, H = 20, g = new Uint8Array(W * H).fill(255);
+  const box = (x0, y0, x1, y1) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) g[y * W + x] = 0; };
+  box(5, 4, 11, 15); box(15, 14, 16, 15); box(20, 4, 26, 15);
+  assert(restoreDecimal({ data: g, width: W, height: H }, { left: 1, top: 1, width: 38, height: 18 }, '45') === '4.5', 'finder: decimal point found in the pixels');
+  const rows = dutiesFromTable(readXlsx(writeXlsx([['Tag', 'Service', 'Type', 'Flow (m3/h)', 'Head (m)', 'Duty', 'Standby'], ['BP-1', 'Booster', 'Vertical multistage', 6, 40, 1, 1]], { title: ['TEST'] })));
+  assert(rows.length === 1 && rows[0].flow === 6 && rows[0].flowUnit === 'm3/h' && rows[0].head === 40, 'finder: Excel round trip → duty row');
+  assert(parseDelimited('Tag\tFlow\tHead\nA\t1\t2').length === 2, 'finder: pasted tab rows');
+  assert(modelCategory({ name: 'X', section: 'VERTICAL MULTISTAGE ELECTRIC PUMPS' }) === 'vertical-ms' && dutyCategories('SUBMERSIBLE', 'SOIL & WASTE WATER')[0] === 'sewage' && kwFromName('150FDP-52-11 LH') === 11, 'finder: model / duty categories');
+  const mk = (name, kw, h0, section) => ({ name, kw, phase: 3, section, pts: [0, 2, 4, 6, 8, 10].map((q) => [q, h0 - 0.25 * q * q]), range: [2, 9] });
+  const cat = { id: 'c', models: [mk('TV 5/4', 1.1, 40, 'VERTICAL MULTISTAGE ELECTRIC PUMPS'), mk('TV 5/6', 1.5, 60, 'VERTICAL MULTISTAGE ELECTRIC PUMPS'), mk('TH 5/3', 0.75, 45, 'HORIZONTAL MULTISTAGE ELECTRIC PUMPS')] };
+  const r = findModel([cat], { flow: 6, flowUnit: 'm3/h', head: 25, type: 'Vertical multistage', duty: 1 });
+  assert(r.best?.model.name === 'TV 5/4' && r.category === 'vertical-ms', `finder: type-matched smallest motor (${r.best?.model.name})`);
+  const r2 = findModel([cat], { flow: 3.333, flowUnit: 'l/s', flowIsTotal: true, duty: 2, head: 25, type: 'Horizontal multistage' });
+  assert(Math.abs(r2.q - 6) < 0.01 && r2.best?.model.name === 'TH 5/3', `finder: total flow shared by the duty pumps (${r2.q?.toFixed(2)} m³/h, ${r2.best?.model.name})`);
+  const out = outputRows([{ id: 'a', tag: 'BP-1', type: 'Vertical multistage', duty: 1, standby: 1 }], [r]);
+  const pdf = await PDFDocument.load(await buildFinderPdf(out, { project: 'Synthetic' }));
+  assert(out[0].model === 'TV 5/4' && pdf.getPageCount() === 1 && pdf.getPage(0).getWidth() > pdf.getPage(0).getHeight(), 'finder: selection sheet PDF (landscape)');
+}
+
 if (failures) { console.error(`${failures} failure(s)`); process.exit(1); }
 console.log('All self-tests passed.');
