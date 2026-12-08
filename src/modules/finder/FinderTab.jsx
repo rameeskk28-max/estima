@@ -139,9 +139,41 @@ export function FinderTab() {
       if (imgRef.current) imgRef.current.value = '';
     }
   };
-  // Ctrl+V a screenshot anywhere on this page (not while typing in a field)
+  /** Tab-separated rows (copied Excel cells) with a Flow and a Head column → duties. Returns the row count. */
+  const pasteTableText = (text) => {
+    if (!/\t/.test(text) || text.trim().split('\n').length < 2) return 0;
+    const list = dutiesFromTable(parseDelimited(text));
+    if (!list.length) return 0;
+    const n = addDuties(list, 'pasted Excel cells');
+    notify(`${n} rows added from the copied cells`);
+    return n;
+  };
+  // one-click paste: read the clipboard (the browser may ask once for permission) – copied cells as text, screenshots as image
+  const pasteFromClipboard = async () => {
+    try {
+      if (!navigator.clipboard?.read) throw new Error('This browser cannot read the clipboard from a button – click the dashed box and press Ctrl+V');
+      const items = await navigator.clipboard.read();
+      for (const it of items) {
+        if (it.types.includes('text/plain') && pasteTableText(await (await it.getType('text/plain')).text())) return;
+      }
+      for (const it of items) {
+        const type = it.types.find((t) => t.startsWith('image/'));
+        if (type) return readImage(await it.getType(type), 'pasted screenshot');
+      }
+      notify('No screenshot in the clipboard – copy one first (Win+Shift+S), then click Paste screenshot', 'bad');
+    } catch (e) {
+      notify(e.name === 'NotAllowedError' ? 'Clipboard access was blocked – click the dashed box and press Ctrl+V instead' : e.message, 'bad');
+    }
+  };
+  // Ctrl+V a screenshot anywhere on this page (also inside the text boxes)
   useEffect(() => {
     const onPaste = (e) => {
+      // cells copied from Excel come as text too (exact, no OCR) – add them straight away
+      const text = e.clipboardData?.getData('text/plain') || '';
+      if (pasteTableText(text)) {
+        e.preventDefault();
+        return;
+      }
       const item = [...(e.clipboardData?.items || [])].find((i) => i.type.startsWith('image/'));
       if (!item) return;
       e.preventDefault();
@@ -287,11 +319,32 @@ export function FinderTab() {
             <div className="mb-1 flex items-center gap-1.5 text-sm font-semibold text-slate-100">
               <ImageUp size={15} className="text-brand-400" /> Screenshot
             </div>
-            <p className="mb-2 text-[11px] text-slate-400">PNG / JPG of a duty table (Excel, PDF, e-mail, WhatsApp) – or copy a screenshot (Win+Shift+S) and press <b>Ctrl+V</b> anywhere on this page.</p>
-            <label className={`btn-secondary w-full cursor-pointer justify-center ${busy ? 'pointer-events-none opacity-60' : ''}`}>
-              <Upload size={15} /> Upload image
-              <input ref={imgRef} type="file" accept="image/*" className="hidden" onChange={(e) => readImage(e.target.files?.[0], 'screenshot')} />
-            </label>
+            <div
+              tabIndex={0}
+              role="button"
+              aria-label="Paste or drop a screenshot here"
+              onClick={(e) => e.currentTarget.focus()}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                const f = [...(e.dataTransfer?.files || [])].find((x) => x.type.startsWith('image/'));
+                if (f) readImage(f, 'screenshot');
+              }}
+              className={`mb-2 flex min-h-[64px] cursor-text flex-col items-center justify-center rounded-lg border-2 border-dashed border-brand-500/40 px-2 text-center text-[11px] text-slate-300 outline-none focus:border-brand-400 focus:bg-brand-500/10 ${busy ? 'pointer-events-none opacity-60' : ''}`}
+            >
+              <ClipboardPaste size={16} className="mb-0.5 text-brand-400" />
+              Click here and press <b>Ctrl+V</b> (or drop an image)
+            </div>
+            <div className="flex gap-2">
+              <button className="btn-primary flex-1 justify-center" disabled={!!busy} onClick={pasteFromClipboard}>
+                <ClipboardPaste size={15} /> Paste screenshot
+              </button>
+              <label className={`btn-secondary cursor-pointer justify-center ${busy ? 'pointer-events-none opacity-60' : ''}`} title="Upload an image file">
+                <Upload size={15} />
+                <input ref={imgRef} type="file" accept="image/*" className="hidden" onChange={(e) => readImage(e.target.files?.[0], 'screenshot')} />
+              </label>
+            </div>
+            <p className="mt-1.5 text-[10px] text-slate-500">Copy a screenshot (Win+Shift+S, Snipping Tool, WhatsApp "Copy") – then Paste screenshot, or Ctrl+V anywhere on this page.</p>
           </div>
           <div className="rounded-xl border border-line bg-ink-950/40 p-3">
             <div className="mb-1 flex items-center gap-1.5 text-sm font-semibold text-slate-100">
