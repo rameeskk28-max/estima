@@ -62,7 +62,7 @@
   --field-border: rgb(255 255 255 / 0.12);
   --seg-on: #636366;
   --nav-bg: rgb(28 28 30 / 0.72);
-  --menu-bg: rgb(38 38 40 / 0.9);
+  --menu-bg: rgb(38 38 40 / 0.97);
   --sheet-bg: rgb(28 28 30 / 0.94);
   --wall-a: rgb(10 132 255 / 0.22);
   --wall-b: rgb(94 92 230 / 0.2);
@@ -611,7 +611,7 @@ progress {
   --field-border: rgb(0 0 0 / 0.14);
   --seg-on: #ffffff;
   --nav-bg: rgb(246 246 248 / 0.74);
-  --menu-bg: rgb(250 250 252 / 0.92);
+  --menu-bg: rgb(250 250 252 / 0.97);
   --sheet-bg: rgb(250 250 252 / 0.96);
   --wall-a: rgb(0 122 255 / 0.1);
   --wall-b: rgb(175 82 222 / 0.09);

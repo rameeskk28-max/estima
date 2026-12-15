@@ -47,8 +47,10 @@ function MegaMenu({ group, active, go }) {
         {group.label} <ChevronDown size={14} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
-        <div className="absolute left-1/2 top-full z-50 -translate-x-1/2 pt-2">
-          <div className={`vibrancy pop-in grid gap-1 rounded-[16px] p-2 ${cols >= 3 ? 'w-[860px] grid-cols-3' : cols === 2 ? 'w-[640px] grid-cols-2' : 'w-[380px] grid-cols-1'}`}>
+        // centred on the window under the menu bar (the header's backdrop-filter makes it the containing block),
+        // never wider or taller than the window
+        <div className="fixed left-1/2 top-[60px] z-50 -translate-x-1/2 pt-2" style={{ width: `min(${cols >= 3 ? 860 : cols === 2 ? 640 : 380}px, calc(100vw - 32px))` }}>
+          <div className={`vibrancy pop-in grid max-h-[calc(100vh-84px)] gap-1 overflow-y-auto overscroll-contain rounded-[16px] p-2 ${cols >= 3 ? 'grid-cols-2 xl:grid-cols-3' : cols === 2 ? 'grid-cols-2' : 'grid-cols-1'}`}>
             {group.sections.map((s) => (
               <div key={s.title} className={s.items.length > 5 ? 'row-span-2' : ''}>
                 <div className="px-3 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">{s.title}</div>

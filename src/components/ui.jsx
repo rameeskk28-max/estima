@@ -149,7 +149,7 @@ export function Modal({ open, onClose, title, children, wide, footer }) {
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div className="fade-in fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-2 backdrop-blur-[6px] sm:items-stretch sm:p-6" role="dialog" aria-modal="true" aria-labelledby={id} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fade-in fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-2 backdrop-blur-[6px] sm:items-center sm:p-6" role="dialog" aria-modal="true" aria-labelledby={id} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={`sheet-in flex max-h-full w-full flex-col overflow-hidden rounded-t-[22px] rounded-b-[14px] sm:rounded-[18px] ${wide ? 'max-w-[980px]' : 'max-w-xl'}`} style={{ background: 'var(--sheet-bg)', backdropFilter: 'blur(40px) saturate(1.8)', WebkitBackdropFilter: 'blur(40px) saturate(1.8)', border: '0.5px solid var(--glass-border)', boxShadow: '0 30px 80px -20px rgb(0 0 0 / 0.55)' }}>
         <div className="mx-auto mt-2 h-1.5 w-10 shrink-0 rounded-full bg-slate-500/40 sm:hidden" aria-hidden="true" />
         <header className="no-print flex items-center justify-between border-b border-line px-4 py-3">
