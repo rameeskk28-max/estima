@@ -217,7 +217,7 @@ function techPage(doc, ctx, o, fluid) {
     [['Series', '', cat?.series || ''], ['Flow – max.', 'm³/h', v(s.qMax, 2)]],
     [['Design', '', titleCase(cat?.type || '')], ['Head – nominal', 'm', v(sel.op.h, 2)]],
     [['Speed', '1/min', v(m.rpm, 0)], ['Head – max.', 'm', v(s.hMax, 2)]],
-    [['Phase / frequency', '', `${m.phase === 1 ? '1~' : '3~'} ${cat?.freq || 50} Hz`], ['Head – min.', 'm', v(s.hMin, 2)]],
+    [['Phase / frequency', '', m.dc ? 'DC' : `${m.phase === 1 ? '1~' : '3~'} ${cat?.freq || 50} Hz`], ['Head – min.', 'm', v(s.hMin, 2)]],
     [['Suction port', '', dn('DNA')], ['Shut off head', 'm', v(s.shutOff, 2)]],
     [['Discharge port', '', dn('DNM')], ['NPSH3 (NPSHr)', 'm', v(sel.npsh, 2)]],
     [['Head at rated flow H(Q)', 'm', v(sel.hq, 2)], ['Shaft power P2', 'kW', v(sel.p2, 2)]],

@@ -35,7 +35,8 @@ export function modelCategory(m, cat = {}) {
   if (/^FN[CS]\b/.test(n)) return 'end-suction';
   if (/^\d*F(WX|WC|GX|GR|LV|WS)/.test(n)) return 'sewage';
   if (/^\d*F(DX|DP|DS)/.test(n)) return 'drainage';
-  if (/^(VS|VSI|SSI|VN)\b/.test(n)) return 'borehole';
+  if (/^(ED|EGT|EGF)\b/.test(n)) return 'drainage';
+  if (/^(VS|VSI|VSF|SSI|VN|ES)\b|^\d+SSI\b/.test(n)) return 'borehole';
   if (/^VL\b/.test(n)) return 'inline';
   return null;
 }
@@ -92,14 +93,14 @@ export const APPLICATIONS = {
   'water-treatment': { label: 'Water treatment / water supply', series: ['EVR', 'NCV', 'EM', 'FNC', 'FNS'] },
   'boiler-feed': { label: 'Boiler feed', series: ['EVR', 'NCV'] },
   industrial: { label: 'Industrial plants / wash down', series: ['EH', 'MHP', 'EVR', 'NCV', 'EM', 'VL', 'FNC', 'FNS'] },
-  drainage: { label: 'Drainage / dewatering (clear & dirty water)', series: ['FDX', 'FDP', 'ED'] },
+  drainage: { label: 'Drainage / dewatering (clear & dirty water)', series: ['FDX', 'FDP', 'ED', 'EGT', 'EGF'] },
   wastewater: { label: 'Wastewater / sewage', series: ['FWX', 'FWC', 'FWS', 'FGX', 'FGR', 'FLV'] },
-  borehole: { label: 'Borehole / well water supply', series: ['VS', 'VSI', 'SSI', 'VN', 'VSF'] },
+  borehole: { label: 'Borehole / well water supply', series: ['VS', 'VSI', 'SSI', 'VN', 'VSF', 'ES'] },
 };
 
 /** Price-list series of a model name: "30EVR082A-…" → EVR, "EH 3/2" → EH, "150FDP-52-11" → FDP, "VSI184/01" → VSI. */
 export function seriesOf(name) {
-  const m = /(?:^|[\s\d])(EVR|NCV|EM|EH|MHP|VL|FNC|FNS|FWX|FWC|FWS|FGX|FGR|FLV|FDX|FDP|VSI|VSF|SSI|VS|VN|ED)(?=[\s\d\-/]|$)/.exec(String(name || '').toUpperCase());
+  const m = /(?:^|[\s\d])(EVR|NCV|EM|EH|MHP|VL|FNC|FNS|FWX|FWC|FWS|FGX|FGR|FLV|FDX|FDP|VSI|VSF|SSI|VS|VN|EGT|EGF|ED|ES)(?=[\s\d\-/]|$)/.exec(String(name || '').toUpperCase());
   return m ? m[1] : null;
 }
 

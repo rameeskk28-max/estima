@@ -279,7 +279,7 @@ export function SelectorTab() {
                             {i === 0 && showAll && <span className="rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">Best pick</span>}
                           </div>
                           <div className="text-[10px] text-slate-500">
-                            {r.catalogue} · {r.model.phase === 1 ? '1~' : '3~'} · range {fmt(rangeOf(r.model)[0], 1)}–{fmt(rangeOf(r.model)[1], 1)} m³/h
+                            {r.catalogue} · {r.model.dc ? `${r.model.dc} V DC` : r.model.phase === 1 ? '1~' : '3~'} · range {fmt(rangeOf(r.model)[0], 1)}–{fmt(rangeOf(r.model)[1], 1)} m³/h
                           </div>
                         </td>
                         <td className="px-2 py-2 text-right">{fmt(r.model.kw, 2)}</td>

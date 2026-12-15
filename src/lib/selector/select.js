@@ -95,7 +95,7 @@ export function selectPumps(catalogues, duty) {
   const out = [];
   for (const cat of catalogues || []) {
     for (const m of cat.models || []) {
-      if (duty.phase && duty.phase !== 'any' && m.phase !== Number(duty.phase)) continue;
+      if (duty.phase && duty.phase !== 'any' && (m.dc || m.phase !== Number(duty.phase))) continue; // DC (battery) pumps only when phase = any
       if (!m.pts?.length) continue;
       const [rmin, rmax] = rangeOf(m);
       if (q < rmin - 1e-6 || q > rmax + 1e-6) continue;

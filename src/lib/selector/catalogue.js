@@ -37,6 +37,27 @@ function headerLabel(headerItems, cx, short = false) {
     .replace(/\s+/g, ' ');
 }
 
+/** "m³/h" flow label of a duty-table header line – one item ("m3/h 0") or split ("m" + superscript "3" + "/h 0"). */
+function m3hLabel(items) {
+  for (let k = 0; k < items.length; k++) {
+    const s = ctl(items[k].str).trim();
+    if (/^m\s*[³3]\s*\/\s*h\b/i.test(s)) return { x: items[k].x, w: items[k].w, tail: s.replace(/^m\s*[³3]\s*\/\s*h/i, '').trim() };
+    if (/^m$/i.test(s)) {
+      const nx = items.slice(k + 1, k + 3).find((i) => /^\/\s*h\b/i.test(ctl(i.str).trim()) && i.x - (items[k].x + items[k].w) < 14);
+      if (nx) return { x: items[k].x, w: nx.x + nx.w - items[k].x, tail: ctl(nx.str).trim().replace(/^\/\s*h/i, '').trim() };
+    }
+  }
+  return null;
+}
+
+/** "EGT/F 7 T" → ["EGT 7 T", "EGF 7 T"] (one table row for two series sharing the hydraulics). */
+export function expandName(raw) {
+  const n = normName(raw);
+  const n2 = n.replace(/\s*\*+$/, '');
+  const m = n2.match(/^([A-Z]+?)([A-Z])\s*\/\s*([A-Z])\s+(\d.*)$/);
+  return m ? [`${m[1]}${m[2]} ${m[4]}`, `${m[1]}${m[3]} ${m[4]}`] : [n2];
+}
+
 /* ------------------------------------------------------------------ */
 /* Duty tables                                                         */
 /* ------------------------------------------------------------------ */
@@ -44,44 +65,77 @@ function dutyTables(pageItems, pageNo) {
   const ls = lines(pageItems);
   const out = [];
   ls.forEach((ln, li) => {
-    const lab = ln.items.find((i) => /^m\s*[³3]\s*\/\s*h\b/i.test(ctl(i.str).trim()));
+    const lab = m3hLabel(ln.items);
     if (!lab) return;
     const cols = [];
-    const tail = ctl(lab.str).replace(/^m\s*[³3]\s*\/\s*h/i, '').trim();
+    const tail = lab.tail;
     if (NUM.test(tail)) cols.push({ q: num(tail), x: lab.x + lab.w - 3 });
     for (const i of ln.items) if (i.x > lab.x + lab.w - 1 && NUM.test(i.str.trim())) cols.push({ q: num(i.str), x: i.x + i.w / 2 });
     if (cols.length < 4) return;
     const firstX = Math.min(...cols.map((c) => c.x)) - 14;
     // header block (for [kW] column) = lines between the previous table and this one
     const head = ls.slice(Math.max(0, li - 6), li + 4).flatMap((l) => l.items);
-    const kwH = head.find((i) => /^\[?kW\]?$/i.test(i.str.trim()) && i.x < firstX);
+    // P1 (absorbed) and P2 (motor) both in kW: take the [kW] column nearest the P₂ heading
+    // (header "P" + subscript "2" next to it); otherwise the first [kW] column
+    const kws = head.filter((i) => /^\[?kW\]?$/i.test(i.str.trim()) && i.x < firstX).sort((a, b) => a.x - b.x);
+    const p2 = head.find((i) => /^P$/.test(i.str.trim()) && head.some((j) => j.str.trim() === '2' && j.x > i.x && j.x - (i.x + i.w) < 6 && Math.abs(j.y - i.y) < 6));
+    const kwH = p2 && kws.length > 1 ? kws.reduce((b, k) => (Math.abs(k.x - p2.x) < Math.abs(b.x - p2.x) ? k : b)) : kws[0];
     // section title above the table (phase)
     const above = ls.filter((l) => l.y < ln.y && l.y > ln.y - 90).map((l) => txt(l.items)).join(' ');
     const before = ls.filter((l) => l.y < ln.y).map((l) => txt(l.items));
     const phaseText = [...before].reverse().find((t) => /(SINGLE|THREE)[- ]PHASE/i.test(t)) || above;
-    const phase = /SINGLE[- ]PHASE/i.test(phaseText) ? 1 : 3;
-    const rows = [];
+    const headTxt = txt(ls.slice(Math.max(0, li - 4), li + 1).flatMap((l) => l.items));
+    const phase = /\b1\s*x\s*\d{3}\s*V/i.test(headTxt) ? 1 : /\b3\s*x\s*\d{3}\s*V/i.test(headTxt) ? 3 : /SINGLE[- ]PHASE/i.test(phaseText) ? 1 : 3;
+    // current: [A] column (single phase) or the cell under the "3x400 V" heading (three phase)
+    const aH = head.filter((i) => /^\[A\]$/i.test(i.str.trim()) && i.x < firstX).sort((x, y) => x.x - y.x)[0];
+    const v400 = head.find((i) => /3\s*x\s*400\s*V/i.test(i.str) && i.x < firstX);
+    const near = (items, h, tol) => h && items.find((i) => NUM.test(i.str.trim()) && Math.abs(i.x + i.w / 2 - (h.x + h.w / 2)) < tol);
+    // lines below the header: model names, head cells, phase tag ("1 ~", "3 ~ HH")
+    const body = [];
     for (const r of ls.slice(li + 1)) {
-      if (r.items.some((i) => /^m\s*[³3]\s*\/\s*h\b/i.test(ctl(i.str).trim()))) break;
-      const names = r.items.filter((i) => i.x < firstX && isModelText(i.str) && i.str.trim() !== '-');
+      if (m3hLabel(r.items)) break;
+      if (/l\s*\/\s*(min|sec|s)\b|gpm|Q\s*=\s*Delivery|H\s*=\s*Total/i.test(txt(r.items))) continue; // header lines of the next table / flow units
+      const tagI = r.items.find((i) => i.x < firstX && /^[13]\s*~/.test(ctl(i.str).trim()));
+      const names = r.items.filter((i) => i.x < firstX && i !== tagI && isModelText(i.str) && i.str.trim() !== '-' && !/~|^\d+\s*(CC|DC|V)$|^\d\s*x\s*\d{3}\s*V/i.test(i.str.trim()));
       const cells = r.items.filter((i) => NUM.test(i.str.trim()) && i.x + i.w / 2 > firstX);
-      if (!names.length) {
-        if (rows.length && !cells.length && r.y - rows[rows.length - 1].y > 30) break;
+      const last = body.filter((x) => x.cells.length >= 2).pop();
+      if (!names.length && !cells.length && !tagI) {
+        if (last && r.y - last.r.y > 30) break;
         continue;
       }
-      if (cells.length < 2) continue;
+      if (!names.length && cells.length < 2) continue;
+      body.push({ r, names, cells, tag: tagI ? ctl(tagI.str).trim().match(/^([13])\s*~\s*(.*)$/) : null });
+    }
+    const rows = [];
+    const seen = new Set();
+    for (const b of body) {
+      if (b.cells.length < 2) continue;
+      let names = b.names;
+      // "1 ~ / 3 ~" rows of one model: the name sits on its own line between them (or on one of the rows)
+      if (!names.length && b.tag) {
+        const nb = body.filter((x) => x.names.length && Math.abs(x.r.y - b.r.y) <= 12).sort((x, y) => Math.abs(x.r.y - b.r.y) - Math.abs(y.r.y - b.r.y))[0];
+        if (nb) names = nb.names;
+      }
+      if (!names.length) continue;
+      const rowPhase = b.tag ? Number(b.tag[1]) : phase;
+      const suffix = b.tag && b.tag[2] ? ` ${normName(b.tag[2])}` : '';
+      const list = names.flatMap((n) => expandName(n.str)).map((n) => n + suffix).filter((n) => !seen.has(`${n}|${rowPhase}`));
+      if (!list.length) continue;
+      list.forEach((n) => seen.add(`${n}|${rowPhase}`));
       const h = cols.map(() => null);
       const font = cols.map(() => null);
-      for (const c of cells) {
+      for (const c of b.cells) {
         const cx = c.x + c.w / 2;
-        const k = cols.reduce((b, col, j) => (Math.abs(col.x - cx) < Math.abs(cols[b].x - cx) ? j : b), 0);
+        const k = cols.reduce((bk, col, j) => (Math.abs(col.x - cx) < Math.abs(cols[bk].x - cx) ? j : bk), 0);
         if (Math.abs(cols[k].x - cx) < 14 && h[k] == null) {
           h[k] = num(c.str);
           font[k] = c.font;
         }
       }
-      const kwI = kwH && r.items.find((i) => NUM.test(i.str.trim()) && Math.abs(i.x + i.w / 2 - (kwH.x + kwH.w / 2)) < 12);
-      rows.push({ y: r.y, names: names.map((n) => normName(n.str)), nameFont: names[0].font, h, font, kw: kwI ? num(kwI.str) : null });
+      const kwI = near(b.r.items, kwH, 12);
+      const aI = rowPhase === 3 && v400 ? near(b.r.items, v400, 14) : near(b.r.items, aH, 12);
+      const dcI = b.r.items.find((i) => i.x < firstX && /^\d+\s*(CC|DC)$/i.test(i.str.trim()));
+      rows.push({ y: b.r.y, dc: dcI ? parseInt(dcI.str, 10) : null, names: list, phase: rowPhase, nameFont: names[0].font, h, font, kw: kwI ? num(kwI.str) : null, amps: aI ? num(aI.str) : null });
     }
     for (const r of rows) {
       const pts = cols.map((c, k) => [c.q, r.h[k]]).filter(([, v]) => v != null);
@@ -93,7 +147,7 @@ function dutyTables(pageItems, pageNo) {
         const qs = cols.map((c, k) => (r.font[k] === r.nameFont && r.h[k] != null ? c.q : null)).filter((v) => v != null);
         if (qs.length >= 2) range = [Math.min(...qs), Math.max(...qs)];
       }
-      for (const name of r.names) out.push({ name, phase, kw: r.kw, pts, range, page: pageNo });
+      for (const name of r.names) out.push({ name, phase: r.phase, kw: r.kw, amps: r.amps, dc: r.dc, pts, range, page: pageNo, headY: ln.y });
     }
   });
   return out;
@@ -279,7 +333,10 @@ export async function readCatalogue(bytes, pdfjs, { name = '', onProgress = () =
   const duty = pages.flatMap((pg) => dutyTables(pg.items, pg.p));
   const keys = [...new Set(duty.map((d) => keyOf(d.name)))];
   const dutyPages = new Set(duty.map((d) => d.page));
-  const tech = pages.filter((pg) => !dutyPages.has(pg.p)).flatMap((pg) => techRows(pg.items, pg.p, keys));
+  // technical data: whole page, or (pages that also hold a duty table) only the part above the duty tables
+  const dutyTop = new Map();
+  for (const d of duty) dutyTop.set(d.page, Math.min(dutyTop.get(d.page) ?? Infinity, d.headY - 60));
+  const tech = pages.flatMap((pg) => techRows(dutyPages.has(pg.p) ? pg.items.filter((i) => i.y < dutyTop.get(pg.p)) : pg.items, pg.p, keys));
   const motors = pages.flatMap((pg) => motorRows(pg.items, pg.p));
   const mats = pages.flatMap((pg) => materials(pg.items));
 
@@ -321,17 +378,24 @@ export async function readCatalogue(bytes, pdfjs, { name = '', onProgress = () =
     };
     const headPanel = pageCurves?.panels.find((x) => x.type === 'head');
     // technical data: exact name, or name + "T" (three-phase), or the row naming this model first
-    const t =
-      tech.find((r) => keyOf(r.name) === (d.phase === 3 ? `${k}T` : k)) ||
-      tech.find((r) => keyOf(r.name) === k) ||
-      (d.phase === 1 ? null : tech.find((r) => keyOf(r.name) === `${k}T`));
-    const f = { ...(t?.fields || {}) };
+    // electrical row ("…T" three phase / "…M" single phase) + dimensions row (plain name); either may be missing
+    const elec = tech.find((r) => keyOf(r.name) === `${k}${d.phase === 3 ? 'T' : 'M'}`);
+    const plain = tech.find((r) => keyOf(r.name) === k);
+    const t = plain || elec || null;
+    const f = { ...(plain?.fields || {}), ...(elec?.fields || {}) };
+    const shortOf = { ...(plain?.short || {}), ...(elec?.short || {}) };
+    // electrical values: the phase's own row first, then the plain row
     const pick = (re, not) => {
-      const e = Object.entries(f).find(([lab]) => re.test(lab) && !(not && not.test(lab)));
-      return e ? e[1] : null;
+      for (const src of [elec?.fields, plain?.fields]) {
+        const e = Object.entries(src || {}).find(([lab]) => re.test(lab) && !(not && not.test(lab)));
+        if (e) return e[1];
+      }
+      return null;
     };
-    let current = d.phase === 3 ? pick(/380|400|415/, /\bkW\b/) ?? pick(/CURRENT|\[A\]/i) : pick(/CURRENT|\[A\]/i);
-    const kw = d.kw ?? pick(/NOMINAL POWER.*kW|P2.*kW|^\[?kW\]?$/i, /INPUT/i);
+    let current = d.amps ?? (d.phase === 3 ? pick(/380|400|415/, /\bkW\b/) ?? pick(/CURRENT|\[A\]/i) : pick(/CURRENT|\[A\]/i));
+    // rated kW: duty table, else the model code ("50FWC-M-52-1,6T" = 1.6 kW), else technical data
+    const nameKw = kd.match(/-(\d+,\d+)\s*[A-Z]{0,2}(?:\s+HH)?$/)?.[1];
+    const kw = d.kw ?? (nameKw ? num(nameKw) : null) ?? pick(/NOMINAL POWER.*kW|P\s*[2₂].*kW|^\[?kW\]?$/i, /INPUT|ABSORBED/i);
     // motor table by series + kW (e.g. "FNC 32 125" + 1.1 kW)
     const m = motors.find((mr) => mr.kw === kw && mr.series && keyOf(kd).includes(keyOf(mr.series))) || motors.find((mr) => mr.kw === kw && (!mr.series || /FNS|motor/i.test(mr.title)) && keyOf(mr.title).includes(keyOf(kd.split(' ')[0])));
     if (current == null && m) {
@@ -347,7 +411,7 @@ export async function readCatalogue(bytes, pdfjs, { name = '', onProgress = () =
     const motorEff = m ? Object.entries(m.fields).find(([lab]) => /ŋ|η|\[%\]/.test(lab))?.[1] ?? null : null;
     const rpm = m ? Object.entries(m.fields).find(([lab, v]) => /rpm|1\/min|min\s*-?1|min⁻/i.test(lab) && Number(v) > 500)?.[1] ?? null : null;
     const cosPhi = m ? Object.entries(m.fields).find(([lab]) => /cos/i.test(lab))?.[1] ?? null : null;
-    const voltage = d.phase === 1 ? '1~ 230 V' : '3~ 400 V';
+    const voltage = d.dc ? `${d.dc} V DC` : d.phase === 1 ? '1~ 230 V' : '3~ 400 V';
     const family = kd.split(/\s+/)[0];
     models.push({
       section: sectionOf.get(d.page) || '',
@@ -355,6 +419,7 @@ export async function readCatalogue(bytes, pdfjs, { name = '', onProgress = () =
       id: `${k}-${d.phase}`,
       name: kd,
       phase: d.phase,
+      dc: d.dc || null,
       kw,
       pts: d.pts.map(([q, h]) => [q, h]),
       range: (d.range || headPanel?.range || null)?.map((v) => Number(Number(v).toFixed(2))) || null,
@@ -366,8 +431,8 @@ export async function readCatalogue(bytes, pdfjs, { name = '', onProgress = () =
       weight: pick(/Weight/i),
       dims: Object.fromEntries(
         Object.entries(f)
-          .filter(([lab]) => !/CURRENT|POWER|Weight|Size|Capacitor|\[A\]|kW|HP|V$|^col\d/i.test(lab))
-          .map(([lab, v]) => [(t?.short?.[lab] || lab).replace(/^Dimensions \[mm\]\s*/i, ''), v])
+          .filter(([lab]) => !/CURRENT|POWER|Weight|Size|Capacitor|\[A\]|\[V\]|Voltage|Length|cable|Phase|Float|kW|HP|V$|^col\d/i.test(lab))
+          .map(([lab, v]) => [(shortOf[lab] || lab).replace(/^Dimensions \[mm\]\s*/i, ''), v])
           .filter(([lab]) => lab && !/^col\d/.test(lab)),
       ),
       motor: m ? { ...m.fields } : null,

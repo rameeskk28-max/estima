@@ -519,6 +519,12 @@ import { buildFinderPdf } from '../src/lib/finder/finderPdf.js';
   assert(Math.abs(r2.q - 6) < 0.01 && r2.best?.model.name === 'TH 5/3', `finder: total flow shared by the duty pumps (${r2.q?.toFixed(2)} m³/h, ${r2.best?.model.name})`);
   // application / series filters (price-list applications)
   assert(seriesOf('30EVR082A-FGS-T52C185') === 'EVR' && seriesOf('EH 3/2') === 'EH' && seriesOf('150FDP-52-11 LH') === 'FDP' && seriesOf('VSI184/01') === 'VSI', 'finder: series from model names');
+  assert(seriesOf('EGT 9 T') === 'EGT' && seriesOf('EGF 15') === 'EGF' && seriesOf('ED 5') === 'ED' && modelCategory({ name: 'EGT 7' }) === 'drainage' && APPLICATIONS.drainage.series.includes('EGT'), 'finder: ED / EGT / EGF drainage series');
+  {
+    const { expandName } = await import('../src/lib/selector/catalogue.js');
+    const e = expandName('EGT/F 7 T');
+    assert(e.join('|') === 'EGT 7 T|EGF 7 T' && expandName('15SSI / 05 *')[0] === '15SSI / 05' && expandName('EH 3/4')[0] === 'EH 3/4', `selector: shared table rows split per series (${e.join(', ')})`);
+  }
   const cat2 = { id: 'c2', models: [mk('20EVR0300', 2.2, 50, 'VERTICAL MULTISTAGE ELECTRIC PUMPS'), mk('EH 5/3', 1.1, 45, 'HORIZONTAL MULTISTAGE ELECTRIC PUMPS'), mk('FNC 32-125/022', 2.2, 50, 'END SUCTION CENTRIFUGAL PUMPS EN733')] };
   const rb = findModel([cat2], { flow: 6, flowUnit: 'm3/h', head: 25, type: 'In line circulator', duty: 1, application: 'boiler-feed' });
   const rs = findModel([cat2], { flow: 6, flowUnit: 'm3/h', head: 25, type: 'Vertical multistage', duty: 1, series: 'EH' });
