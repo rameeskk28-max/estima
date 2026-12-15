@@ -17,7 +17,11 @@ technical compliance statement and a cloud document library.
 
 ## Stack
 React 19 + Vite 8, Tailwind CSS v4 (`src/index.css`: `@theme`, `@utility`, CSS-variable theming,
-`.theme-light`; dark is default), lucide-react icons, pdf-lib (all PDF output), pdfjs-dist 4.10.38
+`.theme-light`; **macOS / iOS design**: Apple system blue accent (`brand-*` = blue scale), Apple greys (`ink-*`), SF system font stack (Inter fallback),
+frosted materials (`.nav-glass`, `.vibrancy`, `.card`, `--sheet-bg`), iOS controls (`.btn-*` press-shrink, `.field` + pop-up chevrons, every checkbox = iOS switch
+unless `.plain`, `.segmented`, `.ios-list`/`.ios-row`), spring motion (`--spring`, `--spring-bouncy` linear() curves: `.page-enter` (backwards fill – never leave a transform
+on the page, fixed children would break), `.pop-in`, `.sheet-in`, `.banner-in`, `.press`; reduced motion respected), app icons `src/components/AppGlyph.jsx` (one Apple
+colour per page key, used in Home grid, Dock, menus, Spotlight, phone menu); appearance `theme` = auto (follows the computer) / light / dark, saved as `uiAppearance`), lucide-react icons, pdf-lib (all PDF output), pdfjs-dist 4.10.38
 (reading PDFs), tesseract.js (OCR of scanned specs, lazy-loaded), @supabase/supabase-js (login +
 cloud library), pako (PDF compression), @mlightcad/libredwg-web (DWG reading, wasm referenced by path in `readDwg.js` because the package does not export it).
 
@@ -97,7 +101,7 @@ Only `lib-*`/`libm-*` slots sync to the cloud.
 - Ask before proceeding when a requirement is unclear; offer options.
 - Push finished work to `main` (that deploys the site). Commit author `Claude <noreply@anthropic.com>`.
 - Don't commit customer quotations, specifications or submittals; tests use synthetic data.
-- Keep the Greenland green/navy glass theme, dark default with light switch, and the developer credit.
+- Keep the macOS / iOS look (owner, Dec 2026: Apple blue accent, Auto appearance following the computer, light/dark switch), the Greenland logo and the developer credit. PDF reports keep their Greenland navy/green styling.
 - Don't put the owner's email or other personal details into code, commits or outside services.
 
 ## History (most recent last)
@@ -134,3 +138,4 @@ current; no item code on Spaix sheets) filling costing + item-code rows.
 → Proforma Invoice (own top-menu group `#/proforma`): upload a quotation (ERP or Sales format) → editable PI (details, bill-to, items, terms) → A4 PDF in the report template with totals, VAT, amount in words.
 → Model Finder (Selector menu, `#/finder`): Franklin price list stored as ~1160 models by pump type; duty schedules from consultant PDFs (cell-by-cell OCR with decimal-point recovery), Excel/CSV or pasted rows → type-matched smallest-motor selection with alternatives → PDF + Excel selection sheet. Tested on the P23122 water supply (25 pumps) and drainage (8) schedules.
 → Model Finder: screenshot input (upload / Ctrl+V; ruled, light-grid and borderless tables) and Application (price-list applications) + Series filters per duty and for all rows.
+→ macOS / iOS redesign: Apple blue accent, Auto appearance, SF typography, frosted menu bar / popovers / sheets, iOS banners, Spotlight-style search, segmented controls, iOS switches, grouped lists, spring animations; Home as an iOS home screen (widgets, app-icon grid per menu group, macOS Dock with magnification).

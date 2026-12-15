@@ -73,8 +73,8 @@ export function StoreProvider({ children }) {
   const [duties, setDuties] = useState(() => saved?.duties || []);
   const [inputs, setInputs] = useState(() => mergeInputs(saved?.inputs));
   const [schedule, setSchedule] = useState(() => ({ ...DEFAULT_SCHEDULE(), ...(saved?.schedule || {}) }));
-  // v3 design: template dark look is the default (older saved 'theme' is ignored)
-  const [theme, setThemeState] = useState(() => saved?.uiTheme || 'dark');
+  // macOS/iOS design: 'auto' follows the computer's appearance; 'light' / 'dark' when chosen (older saved themes are ignored)
+  const [theme, setThemeState] = useState(() => saved?.uiAppearance || 'auto');
   const [literature, setLiterature] = useState(() => saved?.literature || []);
   const [replies, setReplies] = useState(() => saved?.replies || []);
   const [toolInputs, setToolInputs] = useState(() => Object.fromEntries(Object.values(TOOLS).map((t) => [t.key, { ...t.defaults(), ...(saved?.toolInputs?.[t.key] || {}) }])));
@@ -102,7 +102,7 @@ export function StoreProvider({ children }) {
 
   useEffect(() => {
     try {
-      localStorage.setItem(KEY, JSON.stringify({ project, entries, duties, inputs, logo, schedule, uiTheme: theme, literature, replies, stamp, toolInputs, library, warrantyDoc, quoteDraft, compliance, drawing, orders }));
+      localStorage.setItem(KEY, JSON.stringify({ project, entries, duties, inputs, logo, schedule, uiAppearance: theme, literature, replies, stamp, toolInputs, library, warrantyDoc, quoteDraft, compliance, drawing, orders }));
     } catch {
       /* quota – ignore */
     }

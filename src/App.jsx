@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { RotateCcw, Menu, X, Sun, Moon, LogOut, ChevronDown, ChevronRight, Home as HomeIcon, ArrowRight } from 'lucide-react';
+import { RotateCcw, Menu, X, Sun, Moon, SunMoon, LogOut, ChevronDown, ChevronRight, Home as HomeIcon, ArrowRight } from 'lucide-react';
 import { StoreProvider, useStore } from './store.jsx';
 import { BoosterCalc, TransferCalc, SumpCalc, VesselCalc, ChwCalc } from './modules/calculators/Calculators.jsx';
 import { SubmittalBuilder } from './modules/submittal/SubmittalBuilder.jsx';
@@ -78,21 +78,31 @@ function Shell() {
     window.scrollTo({ top: 0 });
   };
 
-  const light = theme === 'light';
+  // Auto = follow the computer (macOS / Windows / iOS appearance)
+  const [sysDark, setSysDark] = useState(() => typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches);
+  useEffect(() => {
+    const mq = window.matchMedia?.('(prefers-color-scheme: dark)');
+    if (!mq) return;
+    const h = (e) => setSysDark(e.matches);
+    mq.addEventListener('change', h);
+    return () => mq.removeEventListener('change', h);
+  }, []);
+  const light = theme === 'light' || (theme !== 'dark' && !sysDark);
+  const nextTheme = { auto: 'light', light: 'dark', dark: 'auto' }[theme] || 'auto';
+  const themeLabel = { auto: 'Appearance: Auto (follows the computer)', light: 'Appearance: Light', dark: 'Appearance: Dark' }[theme] || 'Appearance: Auto';
+  const ThemeIcon = theme === 'light' ? Sun : theme === 'dark' ? Moon : SunMoon;
+  useEffect(() => {
+    document.documentElement.classList.toggle('theme-light', light);
+    document.documentElement.style.colorScheme = light ? 'light' : 'dark';
+  }, [light]);
   const key = `${route.folder}/${route.item || ''}`;
 
   return (
     <div className={`bg-grid-pattern relative min-h-screen bg-ink-900 text-slate-200 ${light ? 'theme-light' : ''}`}>
-      {/* ambient glow orbs */}
-      <div className="pointer-events-none fixed inset-0 -z-0 overflow-hidden" aria-hidden="true">
-        <div className={`absolute -left-40 -top-40 h-[520px] w-[520px] animate-pulse-glow rounded-full blur-[130px] ${light ? 'bg-brand-500/15' : 'bg-brand-600/20'}`} />
-        <div className={`absolute -right-40 top-1/3 h-[480px] w-[480px] animate-pulse-glow rounded-full blur-[130px] ${light ? 'bg-navy-500/10' : 'bg-navy-500/15'}`} style={{ animationDelay: '2s' }} />
-      </div>
-
-      <header className={`no-print sticky top-0 z-40 transition-all duration-300 ${scrolled || menu ? 'nav-glass border-b border-line' : 'border-b border-transparent'}`}>
-        <div className="mx-auto flex h-[72px] max-w-[1500px] items-center justify-between gap-4 px-4 sm:px-6">
+      <header className={`no-print nav-glass sticky top-0 z-40 border-b transition-[border-color] duration-300 ${scrolled || menu ? 'border-line' : 'border-transparent'}`}>
+        <div className="mx-auto flex h-[60px] max-w-[1500px] items-center justify-between gap-4 px-4 sm:px-6">
           <button onClick={() => go('')} className="group flex items-center gap-3" aria-label="Home">
-            <span className="rounded-xl bg-white px-2.5 py-1.5 shadow-lg shadow-brand-500/10 transition-transform group-hover:scale-[1.03]">
+            <span className="press rounded-[11px] bg-white px-2.5 py-1.5 shadow-sm ring-[0.5px] ring-black/10 group-hover:scale-[1.03]">
               <img src={BRAND.logoUrl} alt={BRAND.legalName} className="h-7 w-auto" />
             </span>
             <span className="hidden font-display text-sm font-bold leading-tight tracking-tight text-slate-50 2xl:block">
@@ -106,24 +116,24 @@ function Shell() {
 
           <div className="flex items-center gap-2">
             <SearchButton onOpen={() => setSearch(true)} />
-            <button onClick={() => setTheme(light ? 'dark' : 'light')} className="glass-pill flex h-10 w-10 items-center justify-center rounded-xl text-slate-300 transition hover:text-slate-50" title={light ? 'Switch to dark theme' : 'Switch to light theme'} aria-label="Toggle theme">
-              {light ? <Moon size={17} /> : <Sun size={17} />}
+            <button onClick={() => setTheme(nextTheme)} className="btn-secondary !h-9 !w-9 !rounded-full !p-0" title={`${themeLabel} – click to change`} aria-label={themeLabel}>
+              <ThemeIcon size={17} />
             </button>
             {cloud.user && (
-              <button onClick={() => confirm('Sign out of the Pump Engineering Suite?') && cloudSignOut()} className="glass-pill flex h-10 items-center gap-1.5 rounded-xl px-3 text-sm text-slate-300 transition hover:text-slate-50" title="Sign out" aria-label="Sign out">
+              <button onClick={() => confirm('Sign out of the Pump Engineering Suite?') && cloudSignOut()} className="btn-secondary !h-9 !rounded-full !px-3" title="Sign out" aria-label="Sign out">
                 <LogOut size={16} /> <span className="hidden md:inline">Sign out</span>
               </button>
             )}
-            <button onClick={() => go('submittal')} className="btn-primary hidden !px-5 !py-2.5 sm:inline-flex">
+            <button onClick={() => go('submittal')} className="btn-primary hidden !h-9 !rounded-full !px-4 sm:inline-flex">
               Compile Submittal
             </button>
-            <button onClick={() => setMenu((m) => !m)} className="glass-pill flex h-10 w-10 items-center justify-center rounded-xl text-slate-200 lg:hidden" aria-label="Toggle menu">
+            <button onClick={() => setMenu((m) => !m)} className="btn-secondary !h-9 !w-9 !rounded-full !p-0 lg:hidden" aria-label="Toggle menu">
               {menu ? <X size={20} /> : <Menu size={20} />}
             </button>
           </div>
         </div>
         {menu && (
-          <div className="max-h-[calc(100vh-72px)] overflow-auto border-t border-line bg-ink-900 px-5 py-5 lg:hidden">
+          <div className="pop-in max-h-[calc(100vh-60px)] overflow-auto border-t border-line px-4 py-4 lg:hidden">
             <div className="mb-4">
               <SearchButton wide onOpen={() => (setMenu(false), setSearch(true))} />
             </div>
@@ -178,14 +188,14 @@ function FolderPage({ route, go }) {
           )}
         </nav>
         {sub && (
-          <div className="card inline-flex flex-wrap gap-1 rounded-2xl p-1.5" role="tablist">
+          <div className="segmented" role="tablist">
             {sub.items.map((c) => (
               <button
                 key={c.key}
                 role="tab"
                 aria-selected={route.item === c.key}
                 onClick={() => go(`${route.folder}/${c.key}`)}
-                className={`flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition sm:text-sm ${route.item === c.key ? 'bg-brand-600 text-white shadow-md shadow-brand-600/25' : 'text-slate-400 hover:text-slate-50'}`}
+                className={route.item === c.key ? 'on' : ''}
               >
                 <c.icon size={14} /> {sub.short(c)}
               </button>

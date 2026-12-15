@@ -1,42 +1,74 @@
 @import 'tailwindcss';
 
+/* ===================================================================== */
+/* macOS / iOS inspired design – system blue accent, SF typography,      */
+/* frosted materials, continuous corners, spring motion.                 */
+/* Dark tokens are the defaults; .theme-light swaps them (Auto follows    */
+/* the computer's appearance).                                            */
+/* ===================================================================== */
 @theme {
-  /* Template "glass" dark theme in Greenland colours – navy #153963, green #06AF4B */
-  --color-ink-950: #0a0e16;
-  --color-ink-900: #07090e;
-  --color-ink-850: #111622;
-  --color-ink-800: #161d2b;
-  --color-ink-700: #1f2838;
-  --color-ink-600: #153963;
-  --color-line: rgb(255 255 255 / 0.09);
-  --color-navy-400: #5b8def;
-  --color-navy-500: #2f6bd8;
-  --color-navy-700: #153963;
-  --color-brand-100: #d7f7e3;
-  --color-brand-200: #a9efc4;
-  --color-brand-300: #5fdc90;
-  --color-brand-400: #23c867;
-  --color-brand-500: #06af4b;
-  --color-brand-600: #059a42;
-  --color-brand-700: #047a35;
-  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
-  --font-display: 'Space Grotesk', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --color-ink-950: #1c1c1e;
+  --color-ink-900: #101012;
+  --color-ink-850: #1c1c1e;
+  --color-ink-800: #2c2c2e;
+  --color-ink-700: #3a3a3c;
+  --color-ink-600: #48484a;
+  --color-line: rgb(255 255 255 / 0.1);
+  /* secondary accent: Apple indigo */
+  --color-navy-400: #7d7aff;
+  --color-navy-500: #5e5ce6;
+  --color-navy-700: #3634a3;
+  /* accent: Apple system blue */
+  --color-brand-100: #d1e7ff;
+  --color-brand-200: #a3cfff;
+  --color-brand-300: #64afff;
+  --color-brand-400: #409cff;
+  --color-brand-500: #3395ff;
+  --color-brand-600: #0a84ff;
+  --color-brand-700: #0060df;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro', 'Inter', 'Segoe UI Variable Text', 'Segoe UI', system-ui, Roboto, Arial, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro', 'Inter', 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
   --animate-float-slow: float 7s ease-in-out infinite;
   --animate-float-medium: float 5s ease-in-out infinite reverse;
   --animate-marquee: marquee 32s linear infinite;
-  --animate-pulse-glow: pulseGlow 4s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  --animate-pulse-glow: pulseGlow 6s ease-in-out infinite;
 }
 @keyframes float {
-  0%, 100% { transform: translateY(0) rotate(0deg); }
-  50% { transform: translateY(-14px) rotate(1deg); }
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
 }
 @keyframes marquee {
   0% { transform: translateX(0%); }
   100% { transform: translateX(-50%); }
 }
 @keyframes pulseGlow {
-  0%, 100% { opacity: 0.45; transform: scale(1); }
-  50% { opacity: 0.75; transform: scale(1.06); }
+  0%, 100% { opacity: 0.55; transform: scale(1); }
+  50% { opacity: 0.8; transform: scale(1.05); }
+}
+
+:root {
+  /* spring curves (CSS linear() approximations of iOS springs) */
+  --spring: linear(0, 0.006, 0.025 2.8%, 0.101 6.1%, 0.539 18.9%, 0.721 25.3%, 0.849 31.5%, 0.937 38.1%, 0.968 41.8%, 0.991 45.7%, 1.006 50.1%, 1.015 55%, 1.017 63.9%, 1.001 85.9%, 1);
+  --spring-bouncy: linear(0, 0.009, 0.035 2.1%, 0.141, 0.281 6.7%, 0.723 12.9%, 0.938 16.7%, 1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, 0.991, 0.977 51%, 0.974 53.8%, 0.975 57.1%, 0.997 69.8%, 1.003 76.9%, 1.004 83.8%, 1);
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+  /* materials – dark */
+  --glass-bg: rgb(30 30 32 / 0.7);
+  --glass-border: rgb(255 255 255 / 0.08);
+  --glass-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.08), 0 10px 30px -14px rgb(0 0 0 / 0.7);
+  --pill-bg: rgb(118 118 128 / 0.2);
+  --fill-1: rgb(118 118 128 / 0.24);
+  --fill-2: rgb(118 118 128 / 0.32);
+  --field-bg: rgb(255 255 255 / 0.06);
+  --field-border: rgb(255 255 255 / 0.12);
+  --seg-on: #636366;
+  --nav-bg: rgb(28 28 30 / 0.72);
+  --menu-bg: rgb(38 38 40 / 0.9);
+  --sheet-bg: rgb(28 28 30 / 0.94);
+  --wall-a: rgb(10 132 255 / 0.22);
+  --wall-b: rgb(94 92 230 / 0.2);
+  --wall-c: rgb(48 209 88 / 0.1);
+  --grid-line: transparent;
+  color-scheme: dark;
 }
 
 html,
@@ -46,65 +78,113 @@ body,
 }
 body {
   @apply bg-ink-900 text-slate-200 antialiased;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  letter-spacing: -0.006em;
 }
-:root {
-  --glass-bg: rgb(17 22 34 / 0.62);
-  --glass-shadow: 0 20px 40px -15px rgb(0 0 0 / 0.6);
-  --pill-bg: rgb(255 255 255 / 0.04);
-  --grid-line: rgb(255 255 255 / 0.035);
-  --nav-bg: rgb(7 9 14 / 0.97);
-  --menu-bg: rgb(17 22 34 / 0.97);
+h1, h2, h3, .font-display {
+  letter-spacing: -0.022em;
 }
+::selection {
+  background: rgb(10 132 255 / 0.35);
+}
+/* SF-Symbols-like icon weight */
+svg.lucide {
+  stroke-width: 1.8;
+}
+
+/* macOS "wallpaper": soft colour fields behind the frosted surfaces */
+.bg-grid-pattern {
+  background-color: var(--color-ink-900);
+  background-image: radial-gradient(60rem 40rem at 10% -10%, var(--wall-a), transparent 60%), radial-gradient(50rem 36rem at 95% 15%, var(--wall-b), transparent 60%), radial-gradient(40rem 30rem at 50% 110%, var(--wall-c), transparent 60%);
+  background-attachment: fixed;
+}
+
+/* frosted menu bar */
 .nav-glass {
   background: var(--nav-bg);
-  backdrop-filter: blur(18px) saturate(1.4);
-  -webkit-backdrop-filter: blur(18px) saturate(1.4);
-  box-shadow: 0 10px 30px -18px rgb(0 0 0 / 0.5);
+  backdrop-filter: blur(30px) saturate(1.8);
+  -webkit-backdrop-filter: blur(30px) saturate(1.8);
 }
-.bg-grid-pattern {
-  background-size: 48px 48px;
-  background-image: linear-gradient(to right, var(--grid-line) 1px, transparent 1px), linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+.vibrancy {
+  background: var(--menu-bg);
+  backdrop-filter: blur(40px) saturate(1.8);
+  -webkit-backdrop-filter: blur(40px) saturate(1.8);
+  border: 0.5px solid var(--glass-border);
+  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 22px 60px -18px rgb(0 0 0 / 0.55);
 }
 .text-gradient-kinetic {
-  background: linear-gradient(135deg, var(--kin-a, #ffffff) 0%, #5fdc90 45%, #5b8def 100%);
+  background: linear-gradient(120deg, var(--kin-a, #ffffff) 0%, #64afff 45%, #bf5af2 100%);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
-  background-size: 200% auto;
-  animation: textShimmer 6s linear infinite;
 }
-@keyframes textShimmer {
-  0% { background-position: 0% center; }
-  50% { background-position: 100% center; }
-  100% { background-position: 0% center; }
-}
+
+/* ---------- motion ---------- */
 .reveal-up {
   opacity: 0;
-  transform: translateY(28px);
-  transition: opacity 0.8s cubic-bezier(0.16, 1, 0.3, 1), transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+  transform: translateY(18px) scale(0.985);
+  transition: opacity 0.6s var(--ease-out-quint), transform 0.9s var(--spring);
 }
 .reveal-up.is-visible {
   opacity: 1;
   transform: none;
 }
 .tilt-card {
-  transform-style: preserve-3d;
-  transition: transform 0.18s ease-out, border-color 0.3s ease;
+  transition: transform 0.5s var(--spring), border-color 0.3s ease;
   will-change: transform;
 }
 .tilt-card-content {
-  transform: translateZ(24px);
+  transform: none;
 }
 .page-enter {
-  animation: pageIn 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+  /* backwards fill: no transform remains afterwards, so fixed children (dialogs, Dock) stay on the window */
+  animation: pageIn 0.6s var(--spring) backwards;
 }
 @keyframes pageIn {
-  from { opacity: 0; transform: translateY(10px); }
+  from { opacity: 0; transform: translateY(10px) scale(0.99); }
   to { opacity: 1; transform: none; }
+}
+.pop-in {
+  transform-origin: top center;
+  animation: popIn 0.42s var(--spring-bouncy) both;
+}
+@keyframes popIn {
+  from { opacity: 0; transform: scale(0.94) translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+.sheet-in {
+  animation: sheetIn 0.55s var(--spring) both;
+}
+@keyframes sheetIn {
+  from { opacity: 0; transform: translateY(48px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+.fade-in {
+  animation: fadeIn 0.25s ease-out both;
+}
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.banner-in {
+  animation: bannerIn 0.6s var(--spring-bouncy) both;
+}
+@keyframes bannerIn {
+  from { opacity: 0; transform: translate(-50%, -140%); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+.press {
+  transition: transform 0.45s var(--spring), background-color 0.2s, box-shadow 0.3s, opacity 0.2s;
+}
+.press:active {
+  transform: scale(0.96);
+  transition-duration: 0.08s;
 }
 @media (prefers-reduced-motion: reduce) {
   .reveal-up { opacity: 1; transform: none; transition: none; }
-  .text-gradient-kinetic, .animate-marquee, .animate-float-slow, .animate-float-medium, .animate-pulse-glow, .page-enter { animation: none; }
+  .text-gradient-kinetic, .animate-marquee, .animate-float-slow, .animate-float-medium, .animate-pulse-glow, .page-enter, .pop-in, .sheet-in, .banner-in, .fade-in { animation: none !important; }
+  .press, .press:active, .app-icon, .dock-item { transition: none !important; transform: none !important; }
 }
 
 input[type='number']::-webkit-inner-spin-button {
@@ -112,47 +192,185 @@ input[type='number']::-webkit-inner-spin-button {
 }
 
 @utility glass-pill {
-  border-width: 1px;
-  border-color: var(--color-line);
+  border-width: 0.5px;
+  border-color: var(--glass-border);
   background: var(--pill-bg);
-  backdrop-filter: blur(12px);
+  backdrop-filter: blur(20px) saturate(1.6);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
 }
 
 @utility btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50;
+  @apply inline-flex items-center justify-center gap-2 rounded-[10px] px-3.5 py-2 text-sm font-medium select-none disabled:cursor-not-allowed disabled:opacity-40;
+  transition: transform 0.45s var(--spring), background-color 0.2s, color 0.2s, box-shadow 0.3s, opacity 0.2s;
+  &:active:not(:disabled) {
+    transform: scale(0.96);
+    transition-duration: 0.08s;
+  }
 }
 
 @layer components {
 .field {
-  @apply w-full rounded-md border border-line bg-ink-950/70 px-2.5 py-1.5 text-sm text-slate-100 outline-none transition placeholder:text-slate-500 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20;
+  @apply w-full rounded-[10px] px-3 py-1.5 text-sm text-slate-100 outline-none placeholder:text-slate-500;
+  background: var(--field-bg);
+  border: 0.5px solid var(--field-border);
+  transition: box-shadow 0.25s var(--ease-out-quint), border-color 0.2s, background-color 0.2s;
 }
+.field:focus {
+  border-color: var(--color-brand-600);
+  box-shadow: 0 0 0 3.5px rgb(10 132 255 / 0.3);
+}
+/* macOS pop-up button chevrons */
 select.field {
-  @apply pr-7;
+  @apply pr-8;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='14' viewBox='0 0 10 14' fill='none' stroke='%238e8e93' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 5l3-3 3 3M2 9l3 3 3-3'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.6rem center;
 }
 .lbl {
   @apply mb-1 block text-[11px] font-medium uppercase tracking-wide text-slate-400;
+  letter-spacing: 0.02em;
 }
 .card {
-  @apply rounded-2xl border border-line;
+  @apply rounded-[20px];
+  border: 0.5px solid var(--glass-border);
   background: var(--glass-bg);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(30px) saturate(1.7);
+  -webkit-backdrop-filter: blur(30px) saturate(1.7);
   box-shadow: var(--glass-shadow);
 }
 
-
 .btn-primary {
-  @apply btn rounded-xl bg-brand-600 text-white shadow-lg shadow-brand-600/25 hover:-translate-y-0.5 hover:bg-brand-500 active:translate-y-0;
+  @apply btn bg-brand-600 text-white hover:bg-brand-500;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.2), 0 6px 16px -8px rgb(10 132 255 / 0.6);
 }
 .btn-secondary {
-  @apply btn glass-pill rounded-xl text-slate-200 hover:border-brand-500/60 hover:text-slate-50;
+  @apply btn text-slate-100;
+  background: var(--fill-1);
+}
+.btn-secondary:hover:not(:disabled) {
+  background: var(--fill-2);
 }
 .btn-ghost {
-  @apply btn px-2 text-slate-400 hover:bg-ink-700 hover:text-slate-100;
+  @apply btn px-2 text-slate-400 hover:text-slate-100;
+}
+.btn-ghost:hover:not(:disabled) {
+  background: var(--fill-1);
 }
 .btn-success {
   @apply btn bg-emerald-600 text-white hover:bg-emerald-500;
 }
+
+/* iOS segmented control */
+.segmented {
+  @apply inline-flex flex-wrap gap-0.5 rounded-[10px] p-[3px];
+  background: var(--fill-1);
+}
+.segmented > button {
+  @apply flex items-center gap-1.5 rounded-[8px] px-3 py-1.5 text-xs font-medium text-slate-300 sm:text-sm;
+  transition: background-color 0.25s, color 0.2s, box-shadow 0.3s, transform 0.45s var(--spring);
+}
+.segmented > button:hover {
+  @apply text-slate-50;
+}
+.segmented > button[aria-selected='true'],
+.segmented > button.on {
+  @apply text-slate-50;
+  background: var(--seg-on);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.18), 0 3px 8px rgb(0 0 0 / 0.12);
+}
+.segmented > button:active {
+  transform: scale(0.96);
+}
+
+/* iOS grouped list ("Settings" style) */
+.ios-list {
+  @apply overflow-hidden rounded-[14px];
+  background: var(--glass-bg);
+  border: 0.5px solid var(--glass-border);
+}
+.ios-list > * + * {
+  border-top: 0.5px solid var(--color-line);
+}
+.ios-row {
+  @apply flex w-full items-center gap-3 px-3 py-2 text-left text-sm text-slate-200;
+  transition: background-color 0.15s;
+}
+.ios-row:hover {
+  background: var(--fill-1);
+}
+}
+
+/* iOS switch for every checkbox (knob drawn with a gradient so it works in all browsers) */
+input[type='checkbox']:not(.plain) {
+  appearance: none;
+  -webkit-appearance: none;
+  flex-shrink: 0;
+  width: 2.1em;
+  height: 1.26em;
+  border-radius: 999px;
+  vertical-align: middle;
+  cursor: pointer;
+  background-color: var(--fill-2);
+  background-image: radial-gradient(circle at center, #fff 0 0.47em, transparent 0.5em);
+  background-size: 1.26em 1.26em;
+  background-repeat: no-repeat;
+  background-position: 0 50%;
+  box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.06);
+  transition: background-position 0.45s var(--spring-bouncy), background-color 0.25s;
+}
+input[type='checkbox']:not(.plain):checked {
+  background-color: #30d158;
+  background-position: 100% 50%;
+}
+input[type='checkbox']:not(.plain):focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(10 132 255 / 0.35);
+}
+input[type='checkbox']:not(.plain):disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+input[type='radio'],
+input[type='range'],
+progress {
+  accent-color: var(--color-brand-600);
+}
+
+/* Home: iOS app icons and the macOS Dock */
+.app-icon {
+  @apply flex flex-col items-center gap-1.5 text-center outline-none;
+  transition: transform 0.5s var(--spring-bouncy);
+}
+.app-icon:hover {
+  transform: translateY(-3px) scale(1.04);
+}
+.app-icon:active {
+  transform: scale(0.92);
+  transition-duration: 0.1s;
+}
+.app-icon .squircle {
+  @apply flex items-center justify-center text-white;
+  width: 64px;
+  height: 64px;
+  border-radius: 22.5%;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25), 0 1px 2px rgb(0 0 0 / 0.2), 0 8px 18px -8px rgb(0 0 0 / 0.5);
+}
+.app-icon:focus-visible .squircle {
+  box-shadow: 0 0 0 3px rgb(10 132 255 / 0.6);
+}
+.dock {
+  @apply flex items-end gap-2 rounded-[24px] px-3 pb-2 pt-2;
+  background: var(--menu-bg);
+  backdrop-filter: blur(40px) saturate(1.8);
+  -webkit-backdrop-filter: blur(40px) saturate(1.8);
+  border: 0.5px solid var(--glass-border);
+  box-shadow: 0 18px 50px -20px rgb(0 0 0 / 0.6);
+}
+.dock-item {
+  transition: transform 0.45s var(--spring-bouncy), margin 0.45s var(--spring-bouncy);
+  transform-origin: bottom center;
 }
 
 /* ---------- A4 calculation sheet (screen preview + print) ---------- */
@@ -381,32 +599,46 @@ select.field {
   }
 }
 
-/* ---------- Light theme (applied to the main content area; sidebar stays brand navy) ---------- */
+/* ---------- Light appearance (Auto when the computer is light, or chosen) ---------- */
 .theme-light {
-  --glass-bg: rgb(255 255 255 / 0.74);
-  --glass-shadow: 0 1px 2px rgb(16 32 58 / 0.05), 0 16px 32px -18px rgb(16 32 58 / 0.25);
+  --glass-bg: rgb(255 255 255 / 0.72);
+  --glass-border: rgb(0 0 0 / 0.07);
+  --glass-shadow: 0 0.5px 0 rgb(0 0 0 / 0.04), 0 1px 3px rgb(0 0 0 / 0.04), 0 12px 32px -16px rgb(0 0 0 / 0.18);
   --pill-bg: rgb(255 255 255 / 0.6);
-  --grid-line: rgb(21 57 99 / 0.06);
-  --nav-bg: rgb(255 255 255 / 0.97);
-  --menu-bg: rgb(255 255 255 / 0.98);
-  --kin-a: #153963;
-  --color-navy-400: #2f6bd8;
+  --fill-1: rgb(118 118 128 / 0.12);
+  --fill-2: rgb(118 118 128 / 0.2);
+  --field-bg: #ffffff;
+  --field-border: rgb(0 0 0 / 0.14);
+  --seg-on: #ffffff;
+  --nav-bg: rgb(246 246 248 / 0.74);
+  --menu-bg: rgb(250 250 252 / 0.92);
+  --sheet-bg: rgb(250 250 252 / 0.96);
+  --wall-a: rgb(0 122 255 / 0.1);
+  --wall-b: rgb(175 82 222 / 0.09);
+  --wall-c: rgb(52 199 89 / 0.07);
+  --kin-a: #1d1d1f;
+  --color-navy-400: #5856d6;
   --color-ink-950: #ffffff;
-  --color-ink-900: #f2f5f9;
+  --color-ink-900: #f5f5f7;
   --color-ink-850: #ffffff;
-  --color-ink-800: #eef2f7;
-  --color-ink-700: #e3e9f1;
-  --color-line: rgb(21 57 99 / 0.14);
-  --color-slate-50: #0b1424;
-  --color-slate-100: #10203a;
-  --color-slate-200: #1d2d45;
-  --color-slate-300: #34465f;
-  --color-slate-400: #55657c;
-  --color-slate-500: #6b7a90;
-  --color-brand-100: #035f29;
-  --color-brand-200: #047a35;
-  --color-brand-300: #058a3b;
-  --color-brand-400: #059a42;
+  --color-ink-800: #f2f2f7;
+  --color-ink-700: #e5e5ea;
+  --color-ink-600: #d1d1d6;
+  --color-line: rgb(60 60 67 / 0.13);
+  --color-slate-50: #1d1d1f;
+  --color-slate-100: #1d1d1f;
+  --color-slate-200: #2c2c2e;
+  --color-slate-300: #3a3a3c;
+  --color-slate-400: #6e6e73;
+  --color-slate-500: #8e8e93;
+  --color-slate-600: #aeaeb2;
+  --color-brand-100: #002e66;
+  --color-brand-200: #003f8a;
+  --color-brand-300: #0058c7;
+  --color-brand-400: #0066d6;
+  --color-brand-500: #1a85ff;
+  --color-brand-600: #007aff;
+  --color-brand-700: #0060df;
   --color-emerald-200: #065f46;
   --color-amber-200: #8a4b06;
   --color-amber-300: #a35a00;
@@ -414,14 +646,17 @@ select.field {
   --color-red-300: #b91c1c;
   color-scheme: light;
 }
-
-.theme-light .field {
-  background: #fff;
-}
 .theme-light .field:disabled {
-  background: #f3f6fa;
-  color: #9aa7b8;
+  background: #f2f2f7;
+  color: #aeaeb2;
 }
 .theme-light ::selection {
-  background: #bdf0d2;
+  background: rgb(0 122 255 / 0.22);
+}
+.theme-light .vibrancy,
+.theme-light .dock {
+  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.06), 0 22px 60px -18px rgb(0 0 0 / 0.25);
+}
+.theme-light .app-icon .squircle {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 1px 2px rgb(0 0 0 / 0.12), 0 8px 18px -10px rgb(0 0 0 / 0.35);
 }

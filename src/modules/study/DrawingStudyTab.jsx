@@ -86,9 +86,9 @@ function FieldRow({ label, f, onChange, onToggle, options, fmt = (v) => v, place
 
 function Seg({ value, onChange, items }) {
   return (
-    <div className="glass-pill inline-flex flex-wrap gap-1 rounded-xl p-1">
+    <div className="segmented" role="tablist">
       {items.map(({ id, label, icon: Icon, badge }) => (
-        <button key={id} type="button" onClick={() => onChange(id)} className={`btn rounded-lg px-3 py-1.5 text-xs ${value === id ? 'bg-brand-600 text-white' : 'text-slate-300 hover:text-slate-50'}`}>
+        <button key={id} type="button" role="tab" aria-selected={value === id} onClick={() => onChange(id)}>
           {Icon && <Icon size={14} />} {label}
           {badge ? <span className="rounded-full bg-amber-500/80 px-1.5 text-[10px] font-bold text-ink-950">{badge}</span> : null}
         </button>
