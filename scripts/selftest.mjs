@@ -521,6 +521,23 @@ import { buildFinderPdf } from '../src/lib/finder/finderPdf.js';
   assert(seriesOf('30EVR082A-FGS-T52C185') === 'EVR' && seriesOf('EH 3/2') === 'EH' && seriesOf('150FDP-52-11 LH') === 'FDP' && seriesOf('VSI184/01') === 'VSI', 'finder: series from model names');
   assert(seriesOf('EGT 9 T') === 'EGT' && seriesOf('EGF 15') === 'EGF' && seriesOf('ED 5') === 'ED' && modelCategory({ name: 'EGT 7' }) === 'drainage' && APPLICATIONS.drainage.series.includes('EGT'), 'finder: ED / EGT / EGF drainage series');
   {
+    // FPS curve sheets: fonts without a character map, L/s axes, thin (1.08 pt) curves, "Ø139/2.2" labels
+    const { decodeGlyph } = await import('../src/lib/selector/glyphText.js');
+    const word = [9, 14, 12, 0x2cf, 0x20a, 0x205, 0x225, 0x206, 0x207, 0x20b, 0x225, 0x207, 16, 0x2b, 0x28, 0x21].map(decodeGlyph).join('');
+    assert(word === 'INL 40-125-2Pole' && decodeGlyph(0x132) + decodeGlyph(0x206) === 'Ø1', `selector: glyph codes decoded (${word})`);
+    const { readCurvePage } = await import('../src/lib/selector/curves.js');
+    const it = (str, x, y) => ({ str, x, y, w: str.length * 4, rot: false });
+    const items = [it('H [m]', 40, 150), it('L/s', 400, 310), ...[0, 1, 2, 3, 4, 5, 6, 7].map((v, k) => it(String(k === 5 ? 3 : v), 98 + k * 40, 310))];
+    [0, 10, 20, 30].forEach((v, k) => items.push(it(String(v), 80, 303 - k * 60)));
+    // y px = 300 - 6·H ; x px = 100 + 40·(L/s) ;  curve H = 26 − 0.02 Q²(m³/h)
+    const curve = Array.from({ length: 15 }, (_, k) => { const ls = (k / 14) * 6; const q = ls * 3.6; return [100 + 40 * ls, 300 - 6 * (26 - 0.02 * q * q)]; });
+    const paths = [{ pts: [curve], stroke: 'rgb(35,31,32)', fill: null, width: 1.08, dash: false }];
+    const r = readCurvePage([...items, it('Ø139/2.2', 330, 300 - 6 * (26 - 0.02 * 21.6 * 21.6))], paths);
+    const hc = r.find((p) => p.type === 'head')?.curves[0];
+    const at = hc && hc.pts.find((q) => Math.abs(q[0] - 14.4) < 1.6);
+    assert(hc && hc.label === 'Ø139/2.2' && at && Math.abs(at[1] - (26 - 0.02 * at[0] * at[0])) < 0.3, `selector: L/s curve sheet read (${hc?.label}, ${at?.map((v) => v.toFixed(1)).join(' / ')})`);
+  }
+  {
     const { expandName } = await import('../src/lib/selector/catalogue.js');
     const e = expandName('EGT/F 7 T');
     assert(e.join('|') === 'EGT 7 T|EGF 7 T' && expandName('15SSI / 05 *')[0] === '15SSI / 05' && expandName('EH 3/4')[0] === 'EH 3/4', `selector: shared table rows split per series (${e.join(', ')})`);

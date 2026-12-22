@@ -60,6 +60,13 @@ export async function pagePaths(page, OPS) {
       case OPS.setFillColor:
         st = { ...st, fill: colour(a) };
         break;
+      case OPS.setGState:
+        // line width / dash set through an ExtGState (/LW, /D)
+        for (const [k, v] of a?.[0] || []) {
+          if (k === 'LW') st = { ...st, lw: v };
+          else if (k === 'D') st = { ...st, dash: !!(v?.[0]?.length) };
+        }
+        break;
       case OPS.setStrokeGray:
         st = { ...st, stroke: `gray(${a[0]})` };
         break;

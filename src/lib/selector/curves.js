@@ -18,8 +18,8 @@ const fit = (pairs) => {
 const PANEL_TYPES = [
   ['eff', /effi?e?ciency|^η|eta\b/i],
   ['npsh', /npsh/i],
-  ['power', /power|\bP2\b|\bP₂\b/i],
-  ['head', /head|förderhöhe/i],
+  ['power', /power|\bP2\b|\bP₂\b|^P\s*\[k?w\]/i],
+  ['head', /head|förderhöhe|^H\s*\[m\]/i],
 ];
 
 /** Centre line of a thin closed outline (a curve whose stroke was converted to a fill), or null. */
@@ -75,13 +75,27 @@ export function readCurvePage(items, paths) {
   for (const r of rows(flat)) {
     // unit label may be split: "m" + superscript "3" + "/h", or "m/h", "m³/h"
     const near = flat.filter((i) => Math.abs(i.y - r.y) <= 4).sort((p, q) => p.x - q.x);
-    const unit = near.find((i, k) => /^m/i.test(i.str.trim()) && /^m\s*[³3]?\s*\/\s*h/i.test(near.slice(k).map((x) => x.str.replace(/[\u0000-\u001f]/g, '').trim()).join('')));
+    const joined = (k) => near.slice(k).map((x) => x.str.replace(/[\u0000-\u001f]/g, '').trim()).join('');
+    let unit = near.find((i, k) => /^m/i.test(i.str.trim()) && /^m\s*[³3]?\s*\/\s*h/i.test(joined(k)));
+    let factor = 1;
+    if (!unit) {
+      // flow in litres per second (FPS curve sheets: L/s under every panel, m³/h only under the last one)
+      unit = near.find((i, k) => /^l/i.test(i.str.trim()) && /^l\s*\/\s*s(ec)?$/i.test(joined(k)));
+      factor = 3.6;
+    }
     if (!unit) continue;
     const ns = r.items.filter((i) => NUM.test(i.str.trim()) && i.x < unit.x);
     if (ns.length < 4) continue;
-    const pairs = ns.map((i) => [i.x + i.w / 2, num(i.str)]);
-    if (!pairs.every((p, k) => !k || p[1] > pairs[k - 1][1])) continue;
-    const f = fit(pairs);
+    let pairs = ns.map((i) => [i.x + i.w / 2, num(i.str)]);
+    const rising = (ps) => ps.every((p, k) => !k || p[1] > ps[k - 1][1]);
+    if (!rising(pairs)) {
+      // one misprinted tick ("23" for 28): leave it out when the rest is a clean scale
+      const k = pairs.findIndex((_, j) => pairs.length > 4 && rising(pairs.filter((__, n) => n !== j)));
+      if (k < 0) continue;
+      pairs = pairs.filter((_, n) => n !== k);
+    }
+    const f0 = fit(pairs);
+    const f = { a: f0.a * factor, b: f0.b * factor };
     axes.push({ y: r.y, q: f, left: pairs[0][0], right: pairs[pairs.length - 1][0] });
   }
   axes.sort((a, b) => a.y - b.y);
@@ -103,12 +117,29 @@ export function readCurvePage(items, paths) {
     const vy = fit(col.items.map((i) => [i.y - 3, num(i.str)])); // label baseline → centre
     if (vy.b >= 0) return null; // values must grow upwards
     const yTop = Math.min(...col.items.map((i) => i.y)) - 8;
-    const label = items.filter((i) => i.y > top - 4 && i.y < bottom + 4 && i.x < col.right - 4 && /[a-z]{3}/i.test(i.str));
+    const label = items.filter((i) => i.y > top - 4 && i.y < bottom + 4 && i.x < col.right - 4 && /[a-z]{3}|^[HP]\s*\[/i.test(i.str));
     const type = (PANEL_TYPES.find(([, re]) => label.some((l) => re.test(l.str))) || [])[0] || null;
     return { type, top: yTop, bottom, ax, vy, left: ax.left, right: ax.right };
   }).filter(Boolean);
 
   // 2. curves: thick stroked paths inside a panel, chained end to end
+  // thick strokes first; sheets drawn with thinner curves (≈1 pt, FPS) fall back to ≥ 0.95 pt per panel
+  const strokeSegs = (minW, maxW = Infinity) => {
+    const list = [];
+    for (const p of paths.filter((x) => x.stroke && x.width >= minW && x.width < maxW && !/255,255,255|#ffffff/i.test(x.stroke)))
+      for (const s of p.pts) {
+        if (s.length < 2) continue;
+        const xs = s.map((q) => q[0]);
+        const ys = s.map((q) => q[1]);
+        const dx = Math.max(...xs) - Math.min(...xs);
+        const dy = Math.max(...ys) - Math.min(...ys);
+        if (dx < 3 || (dy < 0.3 && s.length <= 2) || dy > dx * 6) continue;
+        if (s.length >= 4 && Math.hypot(s[0][0] - s[s.length - 1][0], s[0][1] - s[s.length - 1][1]) < 0.5) continue; // closed box (label frame)
+        list.push({ pts: [...s].sort((a, b) => a[0] - b[0]), colour: p.stroke });
+      }
+    return list;
+  };
+  const thinSegs = strokeSegs(0.95, 1.4);
   const strokes = paths.filter((p) => p.stroke && p.width >= 1.4 && !/255,255,255|#ffffff/i.test(p.stroke));
   const segs = [];
   for (const p of strokes)
@@ -129,7 +160,10 @@ export function readCurvePage(items, paths) {
     }
   const out = [];
   for (const pn of panels) {
-    const inside = segs.filter((s) => s.pts.every((q) => q[0] >= pn.left - 3 && q[0] <= pn.right + 3 && q[1] >= pn.top - 3 && q[1] <= pn.bottom + 3));
+    const within = (list) => list.filter((s) => s.pts.every((q) => q[0] >= pn.left - 3 && q[0] <= pn.right + 3 && q[1] >= pn.top - 3 && q[1] <= pn.bottom + 3));
+    const wide = (list) => list.filter((s) => s.pts[s.pts.length - 1][0] - s.pts[0][0] > (pn.right - pn.left) * 0.12);
+    const pool = wide(within(segs)).length ? segs : wide(within(thinSegs)).length ? thinSegs : segs;
+    const inside = pool.filter((s) => s.pts.every((q) => q[0] >= pn.left - 3 && q[0] <= pn.right + 3 && q[1] >= pn.top - 3 && q[1] <= pn.bottom + 3));
     inside.sort((a, b) => a.pts[0][0] - b.pts[0][0]);
     const chains = [];
     for (const s of inside) {
@@ -147,7 +181,7 @@ export function readCurvePage(items, paths) {
       .filter((ch) => ch.pts[ch.pts.length - 1][0] - ch.pts[0][0] > (pn.right - pn.left) * 0.12)
       .map((ch) => ({ ...ch, data: ch.pts.map(([x, y]) => [pn.ax.q.a + pn.ax.q.b * x, pn.vy.a + pn.vy.b * y]) }));
     // labels inside the panel: "32-200/075", "EM 3/9", "3/9" …
-    const labs = items.filter((i) => !i.rot && i.y > pn.top && i.y < pn.bottom + 2 && i.x > pn.left - 2 && /\d+\s*[/-]\s*\d+/.test(i.str) && !NUM.test(i.str.trim()));
+    const labs = items.filter((i) => !i.rot && i.y > pn.top && i.y < pn.bottom + 2 && i.x > pn.left - 2 && /\d+\s*[/-]\s*\d+/.test(i.str) && !NUM.test(i.str.trim()) && !/pole/i.test(i.str));
     const yAt = (c, x) => {
       const p = c.pts;
       if (x <= p[0][0]) return p[0][1];

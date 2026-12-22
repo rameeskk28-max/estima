@@ -7,6 +7,7 @@
 // Output is plain JSON so it can be stored (browser + cloud library) and used by the selector.
 import { pagePaths } from './vector.js';
 import { readCurvePage } from './curves.js';
+import { looksGarbled, glyphTextItems } from './glyphText.js';
 
 const NUM = /^-?\d+(?:[.,]\d+)?$/;
 const num = (s) => Number(String(s).trim().replace(',', '.'));
@@ -308,9 +309,11 @@ export async function readCatalogue(bytes, pdfjs, { name = '', onProgress = () =
       const page = await doc.getPage(p);
       const H = page.getViewport({ scale: 1 }).viewBox[3];
       const tc = await page.getTextContent();
-      const items = tc.items
+      let items = tc.items
         .filter((t) => t.str && t.str.trim())
         .map((t) => ({ str: t.str, x: t.transform[4], y: H - t.transform[5], w: t.width, sz: Math.abs(t.transform[3]) || Math.abs(t.transform[0]), font: t.fontName, rot: Math.abs(t.transform[1]) > 0.1, page: p }));
+      // fonts without a character map (glyph numbers instead of text): rebuild the text from the glyph codes
+      if (looksGarbled(items)) items = await glyphTextItems(page, pdfjs.OPS, p);
       const text = items.map((i) => ctl(i.str)).join(' ');
       let curves = null;
       if (/performance curves?|curve/i.test(text) && /(effi?e?ciency|npsh|power)/i.test(text)) {
@@ -446,15 +449,167 @@ export async function readCatalogue(bytes, pdfjs, { name = '', onProgress = () =
       materials: mats.filter((x) => !x.section || family.startsWith(x.section) || x.section.startsWith(family)).map(({ ref, part, material }) => ({ ref, part, material })),
     });
   }
+  const curveOnly = curveModels(pages, models, mats, freq, typeLine);
+  models.push(...curveOnly);
+  const famCount = {};
+  for (const m of curveOnly) famCount[m.name.split(' ')[0]] = (famCount[m.name.split(' ')[0]] || 0) + 1;
+  const mainFam = Object.entries(famCount).sort((a, b) => b[1] - a[1])[0]?.[0] || '';
   return {
     id: `cat-${Date.now().toString(36)}`,
     name,
     make: 'Franklin Electric',
-    series,
-    type: typeLine,
+    series: series || mainFam,
+    type: typeLine || (curveOnly.length ? curveOnly[0].section : ''),
     freq,
     pages: pages.length,
     read: new Date().toISOString(),
     models,
   };
+}
+
+/* ------------------------------------------------------------------ */
+/* Catalogues with curve sheets only (FPS INL: one page per pump size,  */
+/* one head / power curve per impeller "Ø139/2.2" = diameter / kW)      */
+/* ------------------------------------------------------------------ */
+const TITLE = /^([A-Z]{2,6})\s+(\d+\s*-\s*\d+(?:\s*\([A-Z]\))?)\s*-\s*(\d)\s*Pole$/i;
+const IMP = /^Ø?\s*(\d{2,3}(?:[.,]\d)?)\s*\/\s*(\d+(?:[.,]\d+)?)$/;
+const motorCode = (kw) => String(Math.floor(kw * 10 + 1e-6)).padStart(4, '0'); // 0.75 kW → 0007, 18.5 → 0185
+
+/** Rows of the installation-dimension tables: "INL 50-200 F4-0005 … Y2-801-4 … weight". */
+function curveTechRows(pages) {
+  const out = new Map();
+  for (const pg of pages)
+    for (const l of lines(pg.items)) {
+      const nameI = l.items.find((i) => /^[A-Z]{2,6}\s+\d+-\d+(?:\([A-Z]\))?\s+[FS][24]-\d{4}$/.test(i.str.trim()));
+      if (!nameI) continue;
+      const rest = l.items.filter((i) => i !== nameI && i.x > nameI.x);
+      const nums = rest.filter((i) => NUM.test(i.str.trim())).sort((a, b) => a.x - b.x);
+      const frame = rest.find((i) => /^Y\d?-?\d{2,3}[A-Z]?\d?-\d$/i.test(i.str.trim().replace(/\s+/g, '')));
+      out.set(keyOf(nameI.str), {
+        kw: nums.length ? num(nums[0].str) : null,
+        motorSize: frame ? frame.str.trim() : null,
+        weight: nums.length > 2 ? num(nums[nums.length - 1].str) : null,
+        page: pg.p,
+      });
+    }
+  return out;
+}
+
+function curveModels(pages, existing, mats, freq, typeLine = '') {
+  const have = new Set(existing.map((m) => keyOf(m.name)));
+  const tech = curveTechRows(pages);
+  const out = [];
+  let lastPole = 2;
+  for (const pg of pages) {
+    if (!pg.curves?.length) continue;
+    const head = pg.curves.find((x) => x.type === 'head');
+    if (!head || !head.curves.some((c) => IMP.test(c.label))) continue;
+    // title "INL 40-125-2Pole" (may be split into several text pieces; the pole part is sometimes missing)
+    const titles = lines(pg.items).flatMap((l) => {
+      const runs = [];
+      for (const i of l.items) {
+        const r = runs[runs.length - 1];
+        if (r && i.x - r.end < 4) {
+          r.s += i.str.trim();
+          r.end = i.x + i.w;
+        } else runs.push({ s: i.str.trim(), end: i.x + i.w });
+      }
+      return runs.map((r) => r.s.replace(/^([A-Z]{2,6})(?=\d)/, '$1 '));
+    });
+    const tt = titles.map((x) => x.match(TITLE) || x.match(/^([A-Z]{2,6})\s+(\d+\s*-\s*\d+(?:\s*\([A-Z]\))?)$/)).find(Boolean);
+    if (!tt) continue;
+    const [, ser, size, poles] = tt;
+    const family = `${ser.toUpperCase()} ${size.replace(/\s+/g, '')}`;
+    const pole = poles ? Number(poles) : lastPole;
+    lastPole = pole;
+    const clean = (pn) => pn && { ...pn, curves: pn.curves.filter((c) => c.pts.length >= 5 && c.pts.every((q) => q[1] > -0.1)) };
+    const power = clean(pg.curves.find((x) => x.type === 'power'));
+    const npsh = clean(pg.curves.find((x) => x.type === 'npsh'));
+    const heads = clean(head).curves.filter((c) => c.pts[0][1] > 0).sort((x, y) => y.pts[0][1] - x.pts[0][1]);
+    const pows = (power?.curves || []).sort((x, y) => Math.max(...y.pts.map((q) => q[1])) - Math.max(...x.pts.map((q) => q[1])));
+    // pair power with head curves: same impeller Ø, same label, else by rank (labels on these sheets carry
+    // typos: "Ø214/1.1" for 11 kW on the head panel, "Ø207/55" for Ø270 on the power panel)
+    const diaOf = (c) => c.label.match(IMP)?.[1];
+    const pairOf = (c) =>
+      (diaOf(c) && pows.find((x) => diaOf(x) === diaOf(c))) || pows.find((x) => x.label && x.label === c.label) || (pows.length === heads.length ? pows[heads.indexOf(c)] : null);
+    // power scale printed without its decimal point (0–40 for 0–4.0 kW): efficiency would be impossible → ÷10
+    const etaMax = (hc, pc) =>
+      Math.max(0, ...hc.pts.map(([q, h]) => {
+        const p = interpAt(pc.pts, q);
+        return q > 0 && p > 0 ? (q * h * 998.2 * 9.81) / 3600 / (p * 1000) : 0;
+      }));
+    const pairs = heads.map((c) => [c, pairOf(c)]).filter(([, pc]) => pc);
+    if (pairs.length && Math.max(...pairs.map(([c, pc]) => etaMax(c, pc))) < 0.15)
+      for (const pc of pows) pc.pts = pc.pts.map(([q, v]) => [q, v / 10]);
+    for (const c of heads) {
+      const pwc = pairOf(c);
+      // unlabelled head curve: take the label of its power curve
+      const m = c.label.match(IMP) || pwc?.label.match(IMP);
+      if (!m) continue;
+      const dia = num(m[1]);
+      const pmax = pwc ? Math.max(...pwc.pts.map((q) => q[1])) : 0;
+      let kw = num(m[2]);
+      const pk = pwc?.label.match(IMP);
+      // label kW far below the power curve (end-of-curve power may pass the rating a little) → typo
+      if (pmax && pmax > kw * 1.5) {
+        if (pk && num(pk[2]) * 1.5 >= pmax) kw = num(pk[2]);
+        else if (kw * 10 * 1.5 >= pmax) kw *= 10;
+      }
+      const name = `${family} ${freq === 60 ? 'S' : 'F'}${pole}-${motorCode(kw)} Ø${dia}`;
+      if (have.has(keyOf(name))) continue;
+      have.add(keyOf(name));
+      const pts = c.pts.filter(([q, h]) => q >= -0.05 && h > 0).map(([q, h]) => [Math.max(0, q), h]);
+      if (pts.length < 3) continue;
+      const pw = pwc?.pts || null;
+      // efficiency from the head and power curves: η = ρ g Q H / P
+      const eff = pw
+        ? pts
+            .map(([q, h]) => {
+              const p = interpAt(pw, q);
+              return q > 0 && p > 0 ? [q, Math.min(95, (q * h * 998.2 * 9.81) / 3600 / (p * 1000) * 100)] : null;
+            })
+            .filter(Boolean)
+        : null;
+      const np = npsh?.curves.length === 1 ? npsh.curves[0].pts : npsh?.curves.find((x) => x.label === c.label)?.pts || null;
+      const td = tech.get(keyOf(`${family} ${freq === 60 ? 'S' : 'F'}${pole}-${motorCode(kw)}`));
+      out.push({
+        section: /PUMP/i.test(typeLine) ? typeLine.toUpperCase() : ser.toUpperCase() === 'INL' ? 'VERTICAL IN-LINE CENTRIFUGAL PUMPS' : '',
+        dutyPage: pg.p,
+        id: `${keyOf(name)}-3`,
+        name,
+        phase: 3,
+        dc: null,
+        kw,
+        pts: thin(pts),
+        range: null,
+        eff: thin(eff && eff.length > 2 ? eff : null),
+        power: thin(pw),
+        npsh: thin(np),
+        current: null,
+        motorSize: td?.motorSize || null,
+        weight: td?.weight ?? null,
+        dims: { 'Impeller Ø': dia },
+        motor: null,
+        motorEff: null,
+        cosPhi: null,
+        voltage: '3~ 400 V',
+        rpm: pole === 4 ? (freq === 60 ? 1750 : 1450) : freq === 60 ? 3500 : 2900,
+        dimsPage: td?.page || null,
+        dimsCrop: null,
+        curvePage: pg.p,
+        materials: mats.map(({ ref, part, material }) => ({ ref, part, material })),
+      });
+    }
+  }
+  return out;
+}
+
+function interpAt(pts, x) {
+  if (!pts?.length) return null;
+  if (x <= pts[0][0]) return pts[0][1];
+  if (x >= pts[pts.length - 1][0]) return x - pts[pts.length - 1][0] < 0.5 ? pts[pts.length - 1][1] : null;
+  const k = pts.findIndex((q) => q[0] >= x);
+  const [x0, y0] = pts[k - 1];
+  const [x1, y1] = pts[k];
+  return y0 + ((y1 - y0) * (x - x0)) / (x1 - x0 || 1);
 }
