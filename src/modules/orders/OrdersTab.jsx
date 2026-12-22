@@ -348,6 +348,25 @@ function CostingCard({ o, upd, onPreview }) {
               </label>
             ))}
           </div>
+          <div className="mt-4 rounded-xl border border-line p-3">
+            <label className="flex items-center justify-between gap-3 text-sm font-semibold text-slate-100">
+              <span>Installation (optional)</span>
+              <input type="checkbox" checked={!!common.install} onChange={(e) => setCommon('install', e.target.checked)} aria-label="Include installation" />
+            </label>
+            {common.install && (
+              <div className="pop-in mt-3 grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_200px]">
+                <label className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                  Scope / note
+                  <input className="field mt-1" placeholder="e.g. installation, testing & commissioning" value={common.installNote ?? ''} onChange={(e) => setCommon('installNote', e.target.value)} />
+                </label>
+                <label className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                  Installation cost – total
+                  <input type="number" step="any" className="field mt-1 text-right" value={common.installCost ?? ''} onChange={(e) => setCommon('installCost', e.target.value)} />
+                </label>
+              </div>
+            )}
+            <p className="mt-2 text-[11px] text-slate-500">When switched on, the installation cost is added to the net cost (summary and costing PDF). Enter the quoted value including installation if it was quoted.</p>
+          </div>
           <p className="mt-2 text-[11px] text-slate-500">Pump, VFD and PV costs are per unit × qty. Control panel and assembly are one figure each for the whole set. Net margin % = net margin ÷ net cost.</p>
         </div>
         {/* summary – same layout as the costing template */}
@@ -365,6 +384,7 @@ function CostingCard({ o, upd, onPreview }) {
               {line('PV Cost', money(sm.vessel))}
               {line('Control Panel Cost', money(sm.panel))}
               {line('Assembly Cost', money(sm.assembly))}
+              {sm.withInstall && line(`Installation Cost${sm.installNote ? ` (${sm.installNote})` : ''}`, money(sm.install))}
               {line('Net Cost', money(sm.net), 'bg-sky-500/10 font-bold text-slate-50')}
               {line('Quoted Value', money(sm.quoted), 'text-amber-300')}
               {line('Net Margin', money(sm.margin), `font-bold ${sm.margin < 0 ? 'text-red-400' : 'text-emerald-400'}`)}

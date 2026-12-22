@@ -283,6 +283,9 @@ import { newOrder, costSummary, costRow, orderEntries } from '../src/lib/orders.
   o.common = { panel: 20000, assembly: 6000, quoted: 100000 };
   const t = costSummary(o);
   assert(costRow(o.costing[0]).total === 45000 && t.pump === 30000 && t.vfd === 15000 && t.vessel === 1750 && t.net === 72750 && t.margin === 27250 && Math.abs(t.markup - 37.457) < 0.01, `costing: per pump × qty + panel + assembly → net ${t.net}, margin ${t.margin}, ${t.markup.toFixed(1)} % on cost`);
+  const ti = costSummary({ ...o, common: { ...o.common, install: true, installCost: 8000, installNote: 'T&C' } });
+  const tOff = costSummary({ ...o, common: { ...o.common, install: false, installCost: 8000 } });
+  assert(ti.install === 8000 && ti.net === 80750 && ti.margin === 19250 && tOff.net === 72750 && tOff.install === 0, `costing: optional installation added to net only when on (${ti.net} / ${tOff.net})`);
   const files = { [`ord-${o.id}-quote`]: [{ name: 'q.pdf', bytes: await sample('Quote', [595.28, 841.89], 0, 2), pages: 2 }] };
   const res = await compileSubmittal({ project: { projectName: 'Synthetic Tower', refNo: 'SO-1' }, entries: orderEntries(o), files, logo, cover: { title: 'ORDER PROCESSING FILE', internal: true } });
   writeFileSync(`${out}/order-file.pdf`, res.bytes);

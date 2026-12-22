@@ -33,7 +33,7 @@ export function newOrder(project = {}, quote = null) {
       { id: rid(), label: 'Delivery / terms', value: '' },
     ],
     currency: 'AED',
-    common: { panel: '', assembly: '', quoted: '' },
+    common: { panel: '', assembly: '', quoted: '', install: false, installCost: '', installNote: '' },
     costing: (quote?.items || []).length
       ? quote.items.map((it) => newCostRow({ name: [it.title || it.system, it.model].filter(Boolean).join(' – '), qty: Number(it.qty) || 1 }))
       : [newCostRow()],
@@ -69,10 +69,12 @@ export function costSummary(o) {
   const vessel = rows.reduce((s, r) => s + r.vessel, 0);
   const panel = num(c.panel);
   const assembly = num(c.assembly);
-  const net = pump + vfd + vessel + panel + assembly;
+  // optional installation provision (lump sum, counted only when switched on)
+  const install = c.install ? num(c.installCost) : 0;
+  const net = pump + vfd + vessel + panel + assembly + install;
   const quoted = num(c.quoted);
   const margin = quoted - net;
-  return { pump, vfd, vessel, panel, assembly, net, quoted, margin, markup: net > 0 && quoted ? (margin / net) * 100 : null };
+  return { pump, vfd, vessel, panel, assembly, install, withInstall: !!c.install, installNote: c.installNote || '', net, quoted, margin, markup: net > 0 && quoted ? (margin / net) * 100 : null };
 }
 /** @deprecated kept for callers expecting { net, quoted, margin, markup } */
 export const costTotals = (rowsOrOrder) => costSummary(Array.isArray(rowsOrOrder) ? { costing: rowsOrOrder } : rowsOrOrder);
@@ -136,12 +138,13 @@ export function costingSheet(o) {
           { c: ['PV Cost', money(sm.vessel)] },
           { c: ['Control Panel Cost', money(sm.panel)] },
           { c: ['Assembly Cost', money(sm.assembly)] },
+          ...(sm.withInstall ? [{ c: [`Installation Cost${sm.installNote ? ` (${sm.installNote})` : ''}`, money(sm.install)] }] : []),
           { c: ['Net Cost', money(sm.net)], bold: true },
           { c: ['Quoted Value', money(sm.quoted)] },
           { c: ['Net Margin', money(sm.margin)], bold: true, tone: { col: 1, color: sm.margin < 0 ? 'red' : 'green' } },
           { c: ['Net Margin % (on cost)', pct(sm.markup)], bold: true, tone: { col: 1, color: sm.margin < 0 ? 'red' : 'green' } },
         ],
-        legend: ['Net cost = pump + VFD + pressure vessel + control panel + assembly. Net margin = quoted value − net cost. Net margin % = net margin ÷ net cost × 100.'],
+        legend: [`Net cost = pump + VFD + pressure vessel + control panel + assembly${sm.withInstall ? ' + installation' : ''}. Net margin = quoted value − net cost. Net margin % = net margin ÷ net cost × 100.`],
         size: 10.5,
         pad: 6,
       },
